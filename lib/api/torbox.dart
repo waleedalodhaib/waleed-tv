@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import '../data/settings_store.dart';
+import 'doh_client.dart';
 import 'models.dart';
 
 /// Finds ready-to-play links straight from TorBox (no add-ons):
@@ -68,9 +70,21 @@ class TorBox {
     final uri = Uri.parse('$_search/torrents/imdb_id:$id').replace(queryParameters: q);
     List torrents;
     try {
-      final r = await _client
-          .get(uri, headers: {..._auth(key), 'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 30));
+      final headers = {..._auth(key), 'Accept': 'application/json'};
+      http.Response r;
+      try {
+        r = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+      } on SocketException {
+        // The network's DNS doesn't know (or blocks) this address: use encrypted DNS.
+        r = await DohClient.instance.client
+            .get(uri, headers: headers)
+            .timeout(const Duration(seconds: 30));
+      } on http.ClientException catch (e) {
+        if (!'$e'.contains('host lookup') && !'$e'.contains('SocketException')) rethrow;
+        r = await DohClient.instance.client
+            .get(uri, headers: headers)
+            .timeout(const Duration(seconds: 30));
+      }
       final j = jsonDecode(utf8.decode(r.bodyBytes));
       if (r.statusCode == 401 || r.statusCode == 403) {
         lastMessage = 'TorBox رفض المفتاح (${r.statusCode}). تأكد من المفتاح والاشتراك.';
