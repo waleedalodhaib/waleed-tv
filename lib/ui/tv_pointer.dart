@@ -102,7 +102,9 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     final ctx = focus?.context;
     final typing = ctx != null &&
         (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null);
-    if (typing && !isOk) return false;
+    final horizontal = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight;
+    // While typing, left/right move the text cursor; up/down still move the pointer.
+    if (typing && horizontal) return false;
 
     Offset? dir;
     if (k == LogicalKeyboardKey.arrowUp) dir = const Offset(0, -1);
@@ -123,6 +125,7 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     if (isOk) {
       final pos = _p.position.value;
       if (e is KeyDownEvent && !_down) {
+        if (typing) focus?.unfocus();
         _down = true;
         _pointerId++;
         GestureBinding.instance.handlePointerEvent(PointerDownEvent(

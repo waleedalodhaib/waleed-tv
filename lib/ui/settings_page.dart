@@ -96,6 +96,20 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.all(28),
         children: [
+          const Text('التحديثات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text('النسخة الحالية: ${Updater.currentBuild}',
+              style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 14),
+          Wrap(children: [_Btn('شيّك على التحديث', Icons.system_update, _checkUpdate)]),
+          if (_updateText != null)
+            Padding(padding: const EdgeInsets.only(top: 12), child: Text(_updateText!)),
+          if (_progress != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(value: _progress! / 100, color: kAccent),
+            ),
+          const Divider(height: 56),
           const Text('مفتاح TorBox',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
@@ -104,7 +118,22 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 14),
-          TextField(
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (node, e) {
+              if (e is KeyUpEvent) return KeyEventResult.ignored;
+              if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+                FocusScope.of(context).nextFocus();
+                return KeyEventResult.handled;
+              }
+              if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+                FocusScope.of(context).previousFocus();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: TextField(
             controller: _ctrl,
             obscureText: _keyOk == true,
             onSubmitted: _saveKey,
@@ -121,6 +150,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       : Icon(_keyOk! ? Icons.check_circle : Icons.error,
                           color: _keyOk! ? Colors.greenAccent : Colors.redAccent),
             ),
+          ),
           ),
           if (_keyOk == true)
             Container(
@@ -163,20 +193,6 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: (v) => TvPointer.instance.setEnabled(v),
             ),
           ),
-          const Divider(height: 56),
-          const Text('التحديثات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          Text('النسخة الحالية: ${Updater.currentBuild}',
-              style: const TextStyle(color: Colors.white70)),
-          const SizedBox(height: 14),
-          Wrap(children: [_Btn('شيّك على التحديث', Icons.system_update, _checkUpdate)]),
-          if (_updateText != null)
-            Padding(padding: const EdgeInsets.only(top: 12), child: Text(_updateText!)),
-          if (_progress != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: LinearProgressIndicator(value: _progress! / 100, color: kAccent),
-            ),
         ],
       ),
     );
