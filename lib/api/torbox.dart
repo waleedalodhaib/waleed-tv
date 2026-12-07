@@ -92,7 +92,10 @@ class TorBox {
     }
     out.sort((a, b) {
       final r = b.rank.compareTo(a.rank);
-      return r != 0 ? r : b.sizeBytes.compareTo(a.sizeBytes);
+      if (r != 0) return r;
+      final p = _penalty(a).compareTo(_penalty(b));
+      if (p != 0) return p;
+      return b.sizeBytes.compareTo(a.sizeBytes);
     });
     if (out.isEmpty) {
       lastMessage = failed == sources.length
@@ -141,6 +144,19 @@ class TorBox {
       title: lines.join('\n'),
       url: url,
     );
+  }
+
+  /// Lower is better: files that stream smoothly and keep the original audio.
+  static int _penalty(StreamItem s) {
+    final t = '${s.title} ${s.name}'.toLowerCase();
+    var p = 0;
+    if (t.contains('remux')) p += 4; // huge bitrate, stutters on TV boxes
+    const gb = 1024 * 1024 * 1024;
+    final cap = s.rank >= 4 ? 25 * gb : s.rank == 3 ? 12 * gb : 6 * gb;
+    if (s.sizeBytes > cap) p += 3;
+    if (RegExp(r'\b(hindi|hin|tamil|telugu|ita|multi|dual|dubbed|dub|latino)\b').hasMatch(t)) p += 2;
+    if (t.contains('cam') || t.contains('hdts') || t.contains('telesync')) p += 6;
+    return p;
   }
 
   static int _parseSize(String s) {

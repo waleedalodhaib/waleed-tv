@@ -22,6 +22,7 @@ class _SettingsPageState extends State<SettingsPage> {
   int _quality = 3;
   bool _autoplay = true;
   bool _autoNext = true;
+  String _audio = 'eng';
   int? _progress;
 
   @override
@@ -31,11 +32,13 @@ class _SettingsPageState extends State<SettingsPage> {
       final q = await SettingsStore.instance.quality();
       final a = await SettingsStore.instance.autoplay();
       final n = await SettingsStore.instance.autoNext();
+      final au = await SettingsStore.instance.audioLang();
       if (mounted) {
         setState(() {
           _quality = q;
           _autoplay = a;
           _autoNext = n;
+          _audio = au;
         });
       }
     }();
@@ -205,6 +208,28 @@ class _SettingsPageState extends State<SettingsPage> {
                 onSelected: (_) {
                   setState(() => _quality = q.$1);
                   SettingsStore.instance.setQuality(q.$1);
+                },
+              ),
+          ]),
+          const SizedBox(height: 14),
+          const Text('لغة الصوت المفضّلة (إذا الملف فيه أكثر من صوت)',
+              style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final a in const [
+              ('eng', 'الإنجليزية'),
+              ('ara', 'العربية'),
+              ('jpn', 'اليابانية'),
+              ('kor', 'الكورية'),
+              ('file', 'مثل ما في الملف'),
+            ])
+              ChoiceChip(
+                label: Text(a.$2),
+                selected: _audio == a.$1,
+                selectedColor: kAccent,
+                onSelected: (_) {
+                  setState(() => _audio = a.$1);
+                  SettingsStore.instance.setAudioLang(a.$1);
                 },
               ),
           ]),

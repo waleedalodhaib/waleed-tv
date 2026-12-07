@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,11 +10,16 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../api/models.dart';
 import '../api/subtitles.dart';
 import '../data/progress_store.dart';
+import '../data/settings_store.dart';
 import 'playback.dart';
 import 'tv_pointer.dart';
-import '../data/settings_store.dart';
 import 'widgets.dart';
 
+/// TV-first player.
+/// Hidden controls: OK = play/pause, ←/→ = scrub (accelerates while held),
+/// ↓ = open the controls row, ↑ = skip intro (early in an episode).
+/// Controls row: ←/→ move between buttons, OK presses, ↑ back to the bar.
+/// Back hides the controls, then leaves the player.
 class PlayerPage extends StatefulWidget {
   final MetaItem meta;
   final String type;
@@ -35,25 +42,51 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
+enum _Zone { hidden, bar, buttons }
+
+class _Btn {
+  final String id;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  _Btn(this.id, this.icon, this.label, this.onTap);
+}
+
 class _PlayerPageState extends State<PlayerPage> {
   late final Player _player = Player(
-    configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
+    configuration: const PlayerConfiguration(bufferSize: 128 * 1024 * 1024),
   );
   late final VideoController _video = VideoController(
     _player,
-    configuration: const VideoControllerConfiguration(enableHardwareAcceleration: true),
+    configuration: Platform.isAndroid
+        // Decode and draw straight on the hardware surface: smooth 4K/HEVC on TV boxes.
+        ? const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec')
+        : const VideoControllerConfiguration(enableHardwareAcceleration: true),
   );
+
   final _focus = FocusNode();
-  final _subs = <StreamSubscription>[];
-  Timer? _saveTimer;
-  Timer? _hideTimer;
+  final _subscriptions = <StreamSubscription>[];
+  Timer? _saveTimer, _hideTimer, _commitTimer, _previewTimer;
+
+  _Zone _zone = _Zone.bar;
+  int _btnIndex = 1;
+  int _repeat = 0;
+  Duration? _scrubTarget;
+
   bool _resumed = false;
-  bool _overlay = true;
   Duration _resumeAt = Duration.zero;
-  List<SubtitleItem> _subs2 = const [];
   late final Episode? _next = Playback.next(widget.meta, widget.videoId);
   bool _goingNext = false;
+
+  List<SubtitleItem> _extSubs = const [];
   String _subLabel = 'بدون';
+  String _audioLabel = '—';
+
+  // Thumbnail preview while scrubbing (a second, silent player).
+  Player? _preview;
+  VideoController? _previewVideo;
+  Uint8List? _thumb;
+  Duration? _thumbAt;
 
   @override
   void initState() {
@@ -63,48 +96,121 @@ class _PlayerPageState extends State<PlayerPage> {
     _start();
   }
 
+  Future<void> _mpv(Player p, Map<String, String> props) async {
+    final native = p.platform;
+    if (native is NativePlayer) {
+      for (final e in props.entries) {
+        try {
+          await native.setProperty(e.key, e.value);
+        } catch (_) {}
+      }
+    }
+  }
+
   Future<void> _start() async {
+    await _mpv(_player, {
+      'cache': 'yes',
+      'cache-secs': '120',
+      'demuxer-max-bytes': '256MiB',
+      'demuxer-max-back-bytes': '64MiB',
+      'demuxer-readahead-secs': '60',
+      'cache-pause-initial': 'no',
+      'cache-pause-wait': '2',
+      'network-timeout': '30',
+      'hr-seek': 'no', // keyframe seeks: much faster on streamed files
+      'vd-lavc-threads': '0',
+    });
     final saved = await ProgressStore.instance.get(widget.videoId);
     if (saved != null && !saved.finished && saved.positionMs > 30000) {
       _resumeAt = Duration(milliseconds: saved.positionMs - 5000);
     }
-    _subs.add(_player.stream.duration.listen((d) {
+    _subscriptions.add(_player.stream.duration.listen((d) {
       if (!_resumed && d > Duration.zero) {
         _resumed = true;
         if (_resumeAt > Duration.zero && _resumeAt < d) _player.seek(_resumeAt);
       }
     }));
-    _subs.add(_player.stream.completed.listen((done) async {
+    _subscriptions.add(_player.stream.completed.listen((done) async {
       if (!done || _next == null || _goingNext) return;
       if (await SettingsStore.instance.autoNext()) _playNext();
     }));
+    var audioChosen = false;
+    _subscriptions.add(_player.stream.tracks.listen((t) {
+      if (!audioChosen && t.audio.where(_realAudio).isNotEmpty) {
+        audioChosen = true;
+        _chooseAudio();
+      }
+    }));
+    _subscriptions.add(_player.stream.track.listen((t) {
+      if (mounted) setState(() => _audioLabel = _audioName(t.audio));
+    }));
     await _player.open(Media(widget.url, httpHeaders: widget.stream.headers));
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
-    _bumpOverlay();
+    _show(_Zone.bar);
     _loadSubtitles();
   }
 
-  Future<void> _playNext() async {
-    if (_next == null || _goingNext || !mounted) return;
-    _goingNext = true;
-    await _save();
-    await _player.pause();
-    if (!mounted) return;
-    await Playback.start(context, widget.meta, widget.type, _next, replace: true);
+  // ---------- audio ----------
+
+  bool _realAudio(AudioTrack t) => t.id != 'auto' && t.id != 'no';
+
+  static const _langNames = {
+    'ara': 'العربية', 'ar': 'العربية', 'eng': 'English', 'en': 'English',
+    'jpn': '日本語', 'ja': '日本語', 'kor': '한국어', 'ko': '한국어',
+    'hin': 'Hindi', 'hi': 'Hindi', 'spa': 'Español', 'es': 'Español',
+    'fre': 'Français', 'fra': 'Français', 'fr': 'Français', 'ita': 'Italiano',
+    'ger': 'Deutsch', 'deu': 'Deutsch', 'rus': 'Русский', 'tur': 'Türkçe',
+  };
+
+  String _audioName(AudioTrack t) {
+    final l = (t.language ?? '').toLowerCase();
+    final name = _langNames[l] ?? (l.isEmpty ? null : l.toUpperCase());
+    final title = t.title;
+    if (name != null && title != null && title.isNotEmpty) return '$name · $title';
+    return name ?? title ?? 'صوت ${t.id}';
   }
+
+  Future<void> _chooseAudio() async {
+    final pref = await SettingsStore.instance.audioLang(); // e.g. "eng"
+    final tracks = _player.state.tracks.audio.where(_realAudio).toList();
+    if (tracks.length < 2 || pref == 'file') return;
+    bool isDub(AudioTrack t) => '${t.title ?? ''}'.toLowerCase().contains('dub');
+    final codes = {
+      'eng': ['eng', 'en'],
+      'ara': ['ara', 'ar'],
+      'jpn': ['jpn', 'ja'],
+      'kor': ['kor', 'ko'],
+    }[pref] ?? [pref];
+    final match = tracks.where((t) => codes.contains((t.language ?? '').toLowerCase())).toList()
+      ..sort((a, b) => (isDub(a) ? 1 : 0).compareTo(isDub(b) ? 1 : 0));
+    if (match.isNotEmpty) await _player.setAudioTrack(match.first);
+  }
+
+  Future<void> _pickAudio() async {
+    final tracks = _player.state.tracks.audio.where(_realAudio).toList();
+    await _sheet('الصوت والدبلجة', [
+      if (tracks.isEmpty) (Icons.info_outline, 'ما فيه إلا صوت واحد في هذا الملف', () {}),
+      for (final t in tracks)
+        (
+          Icons.graphic_eq,
+          _audioName(t),
+          () => _player.setAudioTrack(t),
+        ),
+    ]);
+  }
+
+  // ---------- subtitles ----------
 
   Future<void> _loadSubtitles() async {
     final list = await Subtitles.find(widget.type, widget.videoId);
     if (!mounted) return;
-    setState(() => _subs2 = list);
-    // Arabic on by default, unless the file already has an Arabic track.
+    setState(() => _extSubs = list);
     await Future.delayed(const Duration(seconds: 2));
     final embeddedAr = _player.state.tracks.subtitle
-        .any((t) => (t.language ?? '').toLowerCase().startsWith('ar'));
-    if (embeddedAr) {
-      final t = _player.state.tracks.subtitle
-          .firstWhere((t) => (t.language ?? '').toLowerCase().startsWith('ar'));
-      await _player.setSubtitleTrack(t);
+        .where((t) => (t.language ?? '').toLowerCase().startsWith('ar'))
+        .firstOrNull;
+    if (embeddedAr != null) {
+      await _player.setSubtitleTrack(embeddedAr);
       if (mounted) setState(() => _subLabel = 'العربية (من الملف)');
       return;
     }
@@ -118,47 +224,76 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _pickSubtitle() async {
-    final embedded = _player.state.tracks.subtitle
-        .where((t) => t.id != 'auto' && t.id != 'no')
-        .toList();
+    final embedded =
+        _player.state.tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no').toList();
+    await _sheet('الترجمة', [
+      (
+        Icons.subtitles_off,
+        'بدون ترجمة',
+        () {
+          _player.setSubtitleTrack(SubtitleTrack.no());
+          setState(() => _subLabel = 'بدون');
+        }
+      ),
+      for (final t in embedded)
+        (
+          Icons.subtitles,
+          '${t.title ?? t.language ?? t.id} (من الملف)',
+          () {
+            _player.setSubtitleTrack(t);
+            setState(() => _subLabel = '${t.title ?? t.language ?? t.id}');
+          }
+        ),
+      for (final s in _extSubs) (Icons.closed_caption, s.label, () => _useExternal(s)),
+    ]);
+  }
+
+  Future<void> _sheet(String title, List<(IconData, String, VoidCallback)> items) async {
+    _hideTimer?.cancel();
     await showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1A1512),
-      builder: (ctx) => ListView(
-        children: [
-          ListTile(
-            autofocus: true,
-            leading: const Icon(Icons.subtitles_off),
-            title: const Text('بدون ترجمة'),
-            onTap: () {
-              _player.setSubtitleTrack(SubtitleTrack.no());
-              setState(() => _subLabel = 'بدون');
-              Navigator.pop(ctx);
-            },
+      isScrollControlled: true,
+      backgroundColor: const Color(0xF21A1512),
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(title,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              ),
+              for (var i = 0; i < items.length; i++)
+                ListTile(
+                  autofocus: i == 0,
+                  leading: Icon(items[i].$1, color: kAccent),
+                  title: Text(items[i].$2),
+                  onTap: () {
+                    items[i].$3();
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ],
           ),
-          for (final t in embedded)
-            ListTile(
-              leading: const Icon(Icons.subtitles),
-              title: Text('${t.title ?? t.language ?? t.id} (من الملف)'),
-              onTap: () {
-                _player.setSubtitleTrack(t);
-                setState(() => _subLabel = '${t.title ?? t.language ?? t.id}');
-                Navigator.pop(ctx);
-              },
-            ),
-          for (final s in _subs2)
-            ListTile(
-              leading: const Icon(Icons.closed_caption),
-              title: Text(s.label),
-              onTap: () {
-                _useExternal(s);
-                Navigator.pop(ctx);
-              },
-            ),
-        ],
+        ),
       ),
     );
     _focus.requestFocus();
+    _show(_Zone.buttons);
+  }
+
+  // ---------- next episode / progress ----------
+
+  Future<void> _playNext() async {
+    if (_next == null || _goingNext || !mounted) return;
+    _goingNext = true;
+    await _save();
+    await _player.pause();
+    if (!mounted) return;
+    await Playback.start(context, widget.meta, widget.type, _next, replace: true);
   }
 
   Future<void> _save() async {
@@ -178,63 +313,220 @@ class _PlayerPageState extends State<PlayerPage> {
     ));
   }
 
-  void _bumpOverlay() {
+  // ---------- overlay / zones ----------
+
+  void _show(_Zone z) {
     if (!mounted) return;
-    setState(() => _overlay = true);
+    setState(() => _zone = z);
     _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && _player.state.playing) setState(() => _overlay = false);
+    _hideTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && _player.state.playing && _scrubTarget == null) {
+        setState(() => _zone = _Zone.hidden);
+      }
     });
   }
+
+  bool get _isEpisode => widget.episodeLabel != null;
+  bool get _skipAvailable {
+    final p = _player.state.position;
+    return _isEpisode && p > const Duration(seconds: 5) && p < const Duration(minutes: 6);
+  }
+
+  List<_Btn> get _buttons => [
+        _Btn('rew', Icons.replay_10, 'رجوع', () => _seekBy(-10)),
+        _Btn('play', _player.state.playing ? Icons.pause : Icons.play_arrow,
+            _player.state.playing ? 'إيقاف' : 'تشغيل', _player.playOrPause),
+        _Btn('fwd', Icons.forward_10, 'تقديم', () => _seekBy(10)),
+        _Btn('sub', Icons.closed_caption, 'الترجمة: $_subLabel', _pickSubtitle),
+        _Btn('aud', Icons.record_voice_over, 'الصوت: $_audioLabel', _pickAudio),
+        if (_skipAvailable) _Btn('skip', Icons.fast_forward, 'تخطي المقدمة', () => _seekBy(85)),
+        if (_next != null) _Btn('next', Icons.skip_next, 'الحلقة التالية', _playNext),
+      ];
 
   void _seekBy(int seconds) {
     final d = _player.state.duration;
     var t = _player.state.position + Duration(seconds: seconds);
     if (t < Duration.zero) t = Duration.zero;
-    if (d > Duration.zero && t > d) t = d;
+    if (d > Duration.zero && t > d - const Duration(seconds: 3)) t = d - const Duration(seconds: 3);
     _player.seek(t);
-    _bumpOverlay();
   }
 
+  // ---------- scrubbing ----------
+
+  void _scrub(int direction) {
+    final d = _player.state.duration;
+    if (d <= Duration.zero) return;
+    final step = _repeat < 6
+        ? 10
+        : _repeat < 16
+            ? 30
+            : _repeat < 30
+                ? 60
+                : 180;
+    var t = (_scrubTarget ?? _player.state.position) + Duration(seconds: step * direction);
+    if (t < Duration.zero) t = Duration.zero;
+    final maxT = d - const Duration(seconds: 3);
+    if (t > maxT) t = maxT;
+    setState(() => _scrubTarget = t);
+    _show(_Zone.bar);
+    _commitTimer?.cancel();
+    _commitTimer = Timer(const Duration(milliseconds: 700), _commitScrub);
+    _previewTimer?.cancel();
+    _previewTimer = Timer(const Duration(milliseconds: 350), () => _loadThumb(t));
+  }
+
+  Future<void> _commitScrub() async {
+    final t = _scrubTarget;
+    if (t == null) return;
+    await _player.seek(t);
+    if (mounted) setState(() => _scrubTarget = null);
+    _show(_Zone.bar);
+  }
+
+  Future<void> _loadThumb(Duration t) async {
+    try {
+      if (_preview == null) {
+        final p = Player();
+        _preview = p;
+        _previewVideo = VideoController(
+          p,
+          configuration: const VideoControllerConfiguration(width: 320, height: 180),
+        );
+        await p.setVolume(0);
+        await _mpv(p, {'aid': 'no', 'sid': 'no', 'hr-seek': 'no', 'cache': 'yes'});
+        await p.open(Media(widget.url, httpHeaders: widget.stream.headers), play: false);
+        await p.stream.duration.firstWhere((d) => d > Duration.zero).timeout(
+              const Duration(seconds: 20),
+            );
+      }
+      final p = _preview!;
+      await p.seek(t);
+      await Future.delayed(const Duration(milliseconds: 450));
+      if (_scrubTarget == null && _thumbAt != null) return;
+      final img = await p.screenshot(format: 'image/jpeg');
+      if (img != null && mounted) {
+        setState(() {
+          _thumb = img;
+          _thumbAt = t;
+        });
+      }
+    } catch (_) {
+      // Preview is a nice-to-have; ignore failures.
+    }
+  }
+
+  // ---------- keys ----------
+
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
-    if (k == LogicalKeyboardKey.select ||
+    final down = e is KeyDownEvent;
+    final repeat = e is KeyRepeatEvent;
+
+    if (e is KeyUpEvent) {
+      if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) _repeat = 0;
+      return KeyEventResult.ignored;
+    }
+
+    final back = k == LogicalKeyboardKey.goBack ||
+        k == LogicalKeyboardKey.escape ||
+        k == LogicalKeyboardKey.browserBack;
+    if (back) {
+      if (_zone != _Zone.hidden) {
+        setState(() {
+          _zone = _Zone.hidden;
+          _scrubTarget = null;
+        });
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored; // leave the player
+    }
+
+    final ok = k == LogicalKeyboardKey.select ||
         k == LogicalKeyboardKey.enter ||
-        k == LogicalKeyboardKey.space ||
-        k == LogicalKeyboardKey.mediaPlayPause) {
-      if (e is KeyDownEvent) {
-        _player.playOrPause();
-        _bumpOverlay();
-      }
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.mediaFastForward) {
-      _seekBy(10);
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
-      _seekBy(-10);
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.arrowDown && e is KeyDownEvent) {
-      _pickSubtitle();
-      return KeyEventResult.handled;
-    }
-    if (k == LogicalKeyboardKey.arrowUp && e is KeyDownEvent) {
-      // Up: skip intro early in an episode, otherwise just show the controls.
-      final pos = _player.state.position;
-      if (widget.episodeLabel != null && pos < const Duration(minutes: 6)) {
-        _seekBy(85);
-      } else {
-        _bumpOverlay();
-      }
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA;
+
+    if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.space) {
+      if (down) _player.playOrPause();
+      _show(_zone == _Zone.hidden ? _Zone.bar : _zone);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaTrackNext || k == LogicalKeyboardKey.channelUp) {
-      if (e is KeyDownEvent) _playNext();
+      if (down) _playNext();
       return KeyEventResult.handled;
     }
+    if (k == LogicalKeyboardKey.mediaFastForward) {
+      _scrub(1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaRewind) {
+      _scrub(-1);
+      return KeyEventResult.handled;
+    }
+
+    final left = k == LogicalKeyboardKey.arrowLeft;
+    final right = k == LogicalKeyboardKey.arrowRight;
+    final up = k == LogicalKeyboardKey.arrowUp;
+    final dn = k == LogicalKeyboardKey.arrowDown;
+
+    switch (_zone) {
+      case _Zone.hidden:
+      case _Zone.bar:
+        if (left || right) {
+          _repeat = repeat ? _repeat + 1 : 0;
+          _scrub(right ? 1 : -1);
+          return KeyEventResult.handled;
+        }
+        if (ok && down) {
+          if (_scrubTarget != null) {
+            _commitTimer?.cancel();
+            _commitScrub();
+          } else {
+            _player.playOrPause();
+            _show(_Zone.bar);
+          }
+          return KeyEventResult.handled;
+        }
+        if (dn && down) {
+          _btnIndex = 1; // play/pause
+          _show(_Zone.buttons);
+          return KeyEventResult.handled;
+        }
+        if (up && down) {
+          if (_zone == _Zone.hidden && _skipAvailable) {
+            _seekBy(85);
+            _show(_Zone.bar);
+          } else {
+            _show(_Zone.bar);
+          }
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.handled;
+      case _Zone.buttons:
+        final n = _buttons.length;
+        if (left && (down || repeat)) {
+          // Row is laid out left-to-right.
+          setState(() => _btnIndex = (_btnIndex - 1).clamp(0, n - 1));
+          _show(_Zone.buttons);
+          return KeyEventResult.handled;
+        }
+        if (right && (down || repeat)) {
+          setState(() => _btnIndex = (_btnIndex + 1).clamp(0, n - 1));
+          _show(_Zone.buttons);
+          return KeyEventResult.handled;
+        }
+        if (up && down) {
+          _show(_Zone.bar);
+          return KeyEventResult.handled;
+        }
+        if (ok && down) {
+          _buttons[_btnIndex.clamp(0, n - 1)].onTap();
+          _show(_Zone.buttons);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.handled;
+    }
+    // ignore: dead_code
     return KeyEventResult.ignored;
   }
 
@@ -248,17 +540,21 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _save();
-    _saveTimer?.cancel();
-    _hideTimer?.cancel();
-    for (final s in _subs) {
+    for (final t in [_saveTimer, _hideTimer, _commitTimer, _previewTimer]) {
+      t?.cancel();
+    }
+    for (final s in _subscriptions) {
       s.cancel();
     }
     _player.dispose();
+    _preview?.dispose();
     _focus.dispose();
     TvPointer.instance.resume();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
+
+  // ---------- UI ----------
 
   @override
   Widget build(BuildContext context) {
@@ -270,10 +566,10 @@ class _PlayerPageState extends State<PlayerPage> {
         onKeyEvent: _onKey,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _bumpOverlay,
+          onTap: () => _show(_zone == _Zone.hidden ? _Zone.bar : _Zone.hidden),
           onDoubleTap: () {
             _player.playOrPause();
-            _bumpOverlay();
+            _show(_Zone.bar);
           },
           child: Stack(
             fit: StackFit.expand,
@@ -285,13 +581,24 @@ class _PlayerPageState extends State<PlayerPage> {
                     ? const Center(child: CircularProgressIndicator(color: kAccent))
                     : const SizedBox.shrink(),
               ),
+              if (_previewVideo != null)
+                // Keeps the preview player rendering (needed for thumbnails); invisible.
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: 2,
+                  height: 2,
+                  child: Opacity(
+                    opacity: 0.01,
+                    child: Video(controller: _previewVideo!, controls: NoVideoControls),
+                  ),
+                ),
               AnimatedOpacity(
-                opacity: _overlay ? 1 : 0,
-                duration: const Duration(milliseconds: 250),
+                opacity: _zone == _Zone.hidden ? 0 : 1,
+                duration: const Duration(milliseconds: 220),
                 child: IgnorePointer(
-                  ignoring: !_overlay,
-                  // Time bar always left-to-right, so remote right = forward.
-                  child: Directionality(textDirection: TextDirection.ltr, child: _overlayUi()),
+                  ignoring: _zone == _Zone.hidden,
+                  child: Directionality(textDirection: TextDirection.ltr, child: _overlay()),
                 ),
               ),
             ],
@@ -301,139 +608,167 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _overlayUi() {
+  Widget _overlay() {
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [Colors.black54, Colors.transparent, Colors.transparent, Colors.black87],
-          stops: [0, 0.25, 0.6, 1],
+          stops: [0, 0.22, 0.55, 1],
         ),
       ),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(32, 20, 32, 28),
+          padding: const EdgeInsets.fromLTRB(36, 20, 36, 26),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () => Navigator.of(context).maybePop(),
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: Text(
+                  widget.episodeLabel == null
+                      ? widget.meta.name
+                      : '${widget.meta.name} · ${widget.episodeLabel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    widget.episodeLabel == null
-                        ? widget.meta.name
-                        : '${widget.meta.name} · ${widget.episodeLabel}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ]),
+              ),
               const Spacer(),
               StreamBuilder<Duration>(
                 stream: _player.stream.position,
-                builder: (_, __) {
-                  final pos = _player.state.position;
-                  final dur = _player.state.duration;
-                  final isEpisode = widget.episodeLabel != null;
-                  final showSkip = isEpisode && pos > const Duration(seconds: 5) &&
-                      pos < const Duration(minutes: 6);
-                  final showNext = _next != null &&
-                      dur > Duration.zero && dur - pos < const Duration(minutes: 3);
-                  if (!showSkip && !showNext) return const SizedBox.shrink();
-                  return Align(
-                    alignment: Alignment.centerRight,
-                    child: Wrap(spacing: 12, children: [
-                      if (showSkip)
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(backgroundColor: Colors.white24),
-                          onPressed: () => _seekBy(85),
-                          icon: const Icon(Icons.fast_forward),
-                          label: const Text('تخطي المقدمة'),
-                        ),
-                      if (showNext)
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                              backgroundColor: kAccent, foregroundColor: Colors.black),
-                          onPressed: _playNext,
-                          icon: const Icon(Icons.skip_next),
-                          label: const Text('الحلقة التالية'),
-                        ),
-                    ]),
-                  );
-                },
+                builder: (_, __) => _bar(),
               ),
-              const SizedBox(height: 8),
-              StreamBuilder<Duration>(
-                stream: _player.stream.position,
-                builder: (_, __) {
-                  final pos = _player.state.position;
-                  final dur = _player.state.duration;
-                  final v = dur.inMilliseconds <= 0
-                      ? 0.0
-                      : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
-                  return Column(children: [
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 4,
-                        activeTrackColor: kAccent,
-                        thumbColor: kAccent,
-                      ),
-                      child: Slider(
-                        value: v,
-                        onChanged: dur.inMilliseconds <= 0
-                            ? null
-                            : (x) => _player.seek(Duration(
-                                milliseconds: (x * dur.inMilliseconds).round())),
-                      ),
-                    ),
-                    Row(children: [
-                      Text(_fmt(pos)),
-                      const Spacer(),
-                      IconButton(
-                        iconSize: 30,
-                        icon: const Icon(Icons.replay_10),
-                        onPressed: () => _seekBy(-10),
-                      ),
-                      StreamBuilder<bool>(
-                        stream: _player.stream.playing,
-                        builder: (_, s) => IconButton(
-                          iconSize: 44,
-                          icon: Icon((s.data ?? false)
-                              ? Icons.pause_circle_filled
-                              : Icons.play_circle_fill),
-                          onPressed: () {
-                            _player.playOrPause();
-                            _bumpOverlay();
-                          },
-                        ),
-                      ),
-                      IconButton(
-                        iconSize: 30,
-                        icon: const Icon(Icons.forward_10),
-                        onPressed: () => _seekBy(10),
-                      ),
-                      const SizedBox(width: 12),
-                      TextButton.icon(
-                        onPressed: _pickSubtitle,
-                        icon: const Icon(Icons.closed_caption, color: kAccent),
-                        label: Text(_subLabel, style: const TextStyle(color: Colors.white)),
-                      ),
-                      const Spacer(),
-                      Text(_fmt(dur)),
-                    ]),
-                  ]);
-                },
+              const SizedBox(height: 14),
+              StreamBuilder<bool>(
+                stream: _player.stream.playing,
+                builder: (_, __) => _buttonsRow(),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _bar() {
+    final dur = _player.state.duration;
+    final pos = _scrubTarget ?? _player.state.position;
+    final buffered = _player.state.buffer;
+    double frac(Duration x) =>
+        dur.inMilliseconds <= 0 ? 0 : (x.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
+    final active = _zone == _Zone.bar;
+
+    return LayoutBuilder(builder: (context, c) {
+      final w = c.maxWidth;
+      final x = frac(pos) * w;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_scrubTarget != null)
+          SizedBox(
+            height: 150,
+            child: Stack(children: [
+              Positioned(
+                left: (x - 120).clamp(0.0, (w - 240).clamp(0.0, double.infinity)),
+                bottom: 0,
+                child: Container(
+                  width: 240,
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    border: Border.all(color: kAccent, width: 2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: _thumb == null
+                          ? const Center(child: Icon(Icons.image, color: Colors.white24))
+                          : Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Text(_fmt(pos),
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 18,
+          child: Stack(alignment: Alignment.centerLeft, children: [
+            Container(height: active ? 8 : 5, color: Colors.white24),
+            FractionallySizedBox(
+              widthFactor: frac(buffered),
+              child: Container(height: active ? 8 : 5, color: Colors.white38),
+            ),
+            FractionallySizedBox(
+              widthFactor: frac(pos),
+              child: Container(height: active ? 8 : 5, color: kAccent),
+            ),
+            Positioned(
+              left: (x - 9).clamp(0.0, w - 18),
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: active ? kAccent : Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: active ? 3 : 0),
+                ),
+              ),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 6),
+        Row(children: [
+          Text(_fmt(pos)),
+          const Spacer(),
+          Text('-${_fmt(dur - pos < Duration.zero ? Duration.zero : dur - pos)}'),
+        ]),
+      ]);
+    });
+  }
+
+  Widget _buttonsRow() {
+    final btns = _buttons;
+    final focusIdx = _btnIndex.clamp(0, btns.length - 1);
+    return Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
+      for (var i = 0; i < btns.length; i++)
+        GestureDetector(
+          onTap: () {
+            setState(() => _btnIndex = i);
+            btns[i].onTap();
+            _show(_Zone.buttons);
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: _zone == _Zone.buttons && i == focusIdx ? kAccent : Colors.white12,
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(btns[i].icon,
+                  color: _zone == _Zone.buttons && i == focusIdx ? Colors.black : Colors.white),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220),
+                child: Text(
+                  btns[i].label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _zone == _Zone.buttons && i == focusIdx ? Colors.black : Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+    ]);
   }
 }
