@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+
+import '../api/models.dart';
+import '../api/stremio.dart';
+import 'player_page.dart';
+import 'widgets.dart';
+
+class StreamsPage extends StatelessWidget {
+  final MetaItem meta;
+  final String type;
+  final String videoId;
+  final String? episodeLabel;
+
+  const StreamsPage({
+    super.key,
+    required this.meta,
+    required this.type,
+    required this.videoId,
+    this.episodeLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(episodeLabel == null ? meta.name : '${meta.name} · $episodeLabel')),
+      body: StreamBuilder<List<StreamItem>>(
+        stream: Stremio.instance.streams(type, videoId),
+        builder: (context, snap) {
+          final items = snap.data ?? const [];
+          final loading = snap.connectionState != ConnectionState.done;
+          if (items.isEmpty) {
+            return Center(
+              child: loading
+                  ? const Column(mainAxisSize: MainAxisSize.min, children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 14),
+                      Text('أدوّر على روابط…'),
+                    ])
+                  : const Text('ما لقيت روابط تشتغل'),
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(28),
+            itemCount: items.length + (loading ? 1 : 0),
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (_, i) {
+              if (i >= items.length) {
+                return const Center(child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CircularProgressIndicator(),
+                ));
+              }
+              final s = items[i];
+              return TvFocusable(
+                autofocus: i == 0,
+                focusScale: 1.02,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => PlayerPage(
+                    meta: meta,
+                    type: type,
+                    videoId: videoId,
+                    episodeLabel: episodeLabel,
+                    stream: s,
+                  ),
+                )),
+                child: Container(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 170,
+                        child: Text(s.name,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, color: kAccent, height: 1.3)),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(s.title,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(height: 1.35)),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}

@@ -1,0 +1,14 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+*.iml
+.idea/
+# Platform folders are generated in CI by `flutter create`
+android/
+ios/
+Payload/
+*.ipa
+*.apk

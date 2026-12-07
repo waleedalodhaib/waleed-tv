@@ -1,0 +1,121 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+import 'models.dart';
+
+/// Client for the Stremio add-on protocol (manifest / catalog / meta / stream).
+class Stremio {
+  Stremio._();
+  static final Stremio instance = Stremio._();
+
+  final _client = http.Client();
+  List<Addon>? _addons;
+
+  Future<Map<String, dynamic>?> _get(String url, {Duration timeout = const Duration(seconds: 15)}) async {
+    try {
+      final r = await _client.get(Uri.parse(url)).timeout(timeout);
+      if (r.statusCode != 200) return null;
+      final body = jsonDecode(utf8.decode(r.bodyBytes));
+      return body is Map<String, dynamic> ? body : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<Addon>> addons() async {
+    if (_addons != null) return _addons!;
+    final urls = AppConfig.addonUrls;
+    final results = await Future.wait(urls.map((u) async {
+      final j = await _get(u);
+      return j == null ? null : Addon.fromJson(u, j);
+    }));
+    _addons = results.whereType<Addon>().toList();
+    return _addons!;
+  }
+
+  String _enc(String s) => Uri.encodeComponent(s);
+
+  /// Catalog rows for the home screen (catalogs that need no extra input).
+  Future<List<(Addon, CatalogDef)>> homeCatalogs() async {
+    final list = <(Addon, CatalogDef)>[];
+    for (final a in await addons()) {
+      for (final c in a.catalogs) {
+        if (!c.needsExtra && (c.type == 'movie' || c.type == 'series' || c.type == 'anime')) {
+          list.add((a, c));
+        }
+      }
+    }
+    return list;
+  }
+
+  Future<List<MetaItem>> catalog(Addon a, CatalogDef c, {String? search}) async {
+    final extra = search == null ? '' : '/search=${_enc(search)}';
+    final j = await _get('${a.base}/catalog/${c.type}/${_enc(c.id)}$extra.json');
+    final metas = (j?['metas'] as List?) ?? const [];
+    return metas
+        .whereType<Map>()
+        .map((e) => MetaItem.fromJson(Map<String, dynamic>.from(e)))
+        .where((m) => m.id.isNotEmpty)
+        .toList();
+  }
+
+  Future<List<MetaItem>> search(String query) async {
+    final tasks = <Future<List<MetaItem>>>[];
+    for (final a in await addons()) {
+      for (final c in a.catalogs) {
+        if (c.searchable && (c.type == 'movie' || c.type == 'series' || c.type == 'anime')) {
+          tasks.add(catalog(a, c, search: query));
+        }
+      }
+    }
+    final results = await Future.wait(tasks);
+    final seen = <String>{};
+    final out = <MetaItem>[];
+    for (final r in results) {
+      for (final m in r) {
+        if (seen.add(m.id)) out.add(m);
+      }
+    }
+    return out;
+  }
+
+  Future<MetaItem?> meta(String type, String id) async {
+    for (final a in await addons()) {
+      if (!a.provides('meta') || !a.supportsId(id)) continue;
+      final j = await _get('${a.base}/meta/$type/${_enc(id)}.json');
+      final m = j?['meta'];
+      if (m is Map) return MetaItem.fromJson(Map<String, dynamic>.from(m));
+    }
+    return null;
+  }
+
+  /// Streams from every add-on that provides them, as each one answers.
+  Stream<List<StreamItem>> streams(String type, String videoId) {
+    final controller = StreamController<List<StreamItem>>();
+    final all = <StreamItem>[];
+    () async {
+      final providers = (await addons())
+          .where((a) => a.provides('stream') && a.supportsId(videoId))
+          .toList();
+      await Future.wait(providers.map((a) async {
+        final j = await _get('${a.base}/stream/$type/${_enc(videoId)}.json',
+            timeout: const Duration(seconds: 30));
+        final items = ((j?['streams'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => StreamItem.fromJson(a.name, Map<String, dynamic>.from(e)))
+            .where((s) => s.playable)
+            .toList();
+        all.addAll(items);
+        if (!controller.isClosed) controller.add(List.of(all));
+      }));
+      if (!controller.isClosed) {
+        if (all.isEmpty) controller.add(const []);
+        await controller.close();
+      }
+    }();
+    return controller.stream;
+  }
+}

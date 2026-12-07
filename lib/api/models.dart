@@ -1,0 +1,205 @@
+class CatalogDef {
+  final String type;
+  final String id;
+  final String name;
+  final bool searchable;
+  final bool needsExtra;
+
+  CatalogDef(this.type, this.id, this.name, this.searchable, this.needsExtra);
+
+  factory CatalogDef.fromJson(Map<String, dynamic> j) {
+    final extra = (j['extra'] as List?) ?? const [];
+    final required = (j['extraRequired'] as List?) ?? const [];
+    var searchable = false;
+    var needsExtra = required.isNotEmpty;
+    for (final e in extra) {
+      if (e is Map) {
+        if (e['name'] == 'search') searchable = true;
+        if (e['isRequired'] == true) needsExtra = true;
+      }
+    }
+    if (required.contains('search')) searchable = true;
+    return CatalogDef(
+      j['type']?.toString() ?? '',
+      j['id']?.toString() ?? '',
+      j['name']?.toString() ?? '',
+      searchable,
+      needsExtra,
+    );
+  }
+}
+
+class Addon {
+  final String manifestUrl;
+  final String base;
+  final String id;
+  final String name;
+  final List<String> resources;
+  final List<String> types;
+  final List<String> idPrefixes;
+  final List<CatalogDef> catalogs;
+
+  Addon({
+    required this.manifestUrl,
+    required this.base,
+    required this.id,
+    required this.name,
+    required this.resources,
+    required this.types,
+    required this.idPrefixes,
+    required this.catalogs,
+  });
+
+  static String baseOf(String manifestUrl) {
+    var u = manifestUrl.trim();
+    if (u.startsWith('stremio://')) u = 'https://${u.substring(10)}';
+    if (u.endsWith('/manifest.json')) {
+      u = u.substring(0, u.length - '/manifest.json'.length);
+    }
+    return u;
+  }
+
+  factory Addon.fromJson(String manifestUrl, Map<String, dynamic> j) {
+    final res = <String>[];
+    final prefixes = <String>[];
+    for (final r in (j['resources'] as List?) ?? const []) {
+      if (r is String) {
+        res.add(r);
+      } else if (r is Map) {
+        res.add(r['name']?.toString() ?? '');
+        for (final p in (r['idPrefixes'] as List?) ?? const []) {
+          prefixes.add(p.toString());
+        }
+      }
+    }
+    for (final p in (j['idPrefixes'] as List?) ?? const []) {
+      prefixes.add(p.toString());
+    }
+    return Addon(
+      manifestUrl: manifestUrl,
+      base: baseOf(manifestUrl),
+      id: j['id']?.toString() ?? manifestUrl,
+      name: j['name']?.toString() ?? 'Add-on',
+      resources: res,
+      types: ((j['types'] as List?) ?? const []).map((e) => e.toString()).toList(),
+      idPrefixes: prefixes,
+      catalogs: ((j['catalogs'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((e) => CatalogDef.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
+
+  bool provides(String resource) => resources.contains(resource);
+
+  bool supportsId(String id) =>
+      idPrefixes.isEmpty || idPrefixes.any((p) => id.startsWith(p));
+}
+
+class MetaItem {
+  final String id;
+  final String type;
+  final String name;
+  final String? poster;
+  final String? background;
+  final String? logo;
+  final String? description;
+  final String? releaseInfo;
+  final String? imdbRating;
+  final List<String> genres;
+  final List<Video> videos;
+
+  MetaItem({
+    required this.id,
+    required this.type,
+    required this.name,
+    this.poster,
+    this.background,
+    this.logo,
+    this.description,
+    this.releaseInfo,
+    this.imdbRating,
+    this.genres = const [],
+    this.videos = const [],
+  });
+
+  factory MetaItem.fromJson(Map<String, dynamic> j) => MetaItem(
+        id: j['id']?.toString() ?? '',
+        type: j['type']?.toString() ?? 'movie',
+        name: j['name']?.toString() ?? '',
+        poster: j['poster']?.toString(),
+        background: j['background']?.toString(),
+        logo: j['logo']?.toString(),
+        description: j['description']?.toString(),
+        releaseInfo: j['releaseInfo']?.toString() ?? j['year']?.toString(),
+        imdbRating: j['imdbRating']?.toString(),
+        genres: ((j['genres'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        videos: ((j['videos'] as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => Video.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+      );
+}
+
+class Video {
+  final String id;
+  final String title;
+  final int season;
+  final int episode;
+  final String? thumbnail;
+  final String? overview;
+
+  Video({
+    required this.id,
+    required this.title,
+    required this.season,
+    required this.episode,
+    this.thumbnail,
+    this.overview,
+  });
+
+  factory Video.fromJson(Map<String, dynamic> j) => Video(
+        id: j['id']?.toString() ?? '',
+        title: (j['name'] ?? j['title'] ?? '').toString(),
+        season: int.tryParse('${j['season'] ?? 0}') ?? 0,
+        episode: int.tryParse('${j['episode'] ?? j['number'] ?? 0}') ?? 0,
+        thumbnail: j['thumbnail']?.toString(),
+        overview: (j['overview'] ?? j['description'])?.toString(),
+      );
+}
+
+class StreamItem {
+  final String addonName;
+  final String name;
+  final String title;
+  final String? url;
+  final Map<String, String> headers;
+
+  StreamItem({
+    required this.addonName,
+    required this.name,
+    required this.title,
+    this.url,
+    this.headers = const {},
+  });
+
+  bool get playable => url != null && url!.startsWith('http');
+
+  factory StreamItem.fromJson(String addonName, Map<String, dynamic> j) {
+    final headers = <String, String>{};
+    final hints = j['behaviorHints'];
+    if (hints is Map) {
+      final proxy = hints['proxyHeaders'];
+      if (proxy is Map && proxy['request'] is Map) {
+        (proxy['request'] as Map).forEach((k, v) => headers['$k'] = '$v');
+      }
+    }
+    return StreamItem(
+      addonName: addonName,
+      name: (j['name'] ?? addonName).toString(),
+      title: (j['title'] ?? j['description'] ?? '').toString(),
+      url: j['url']?.toString(),
+      headers: headers,
+    );
+  }
+}

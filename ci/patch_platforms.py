@@ -1,0 +1,68 @@
+"""Patch the platform folders that `flutter create` generates in CI.
+
+Android: internet permission, cleartext, Android TV launcher (leanback).
+iOS: allow any HTTP(S) stream host, file sharing, background audio.
+"""
+import pathlib
+import re
+
+root = pathlib.Path(__file__).resolve().parent.parent
+
+# ---------- Android ----------
+manifest = root / "android/app/src/main/AndroidManifest.xml"
+m = manifest.read_text()
+
+features = (
+    '    <uses-permission android:name="android.permission.INTERNET"/>\n'
+    '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
+    '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
+)
+if "android.permission.INTERNET" not in m:
+    m = re.sub(r"(<manifest[^>]*>\n)", r"\1" + features, m, count=1)
+
+m = m.replace(
+    'android:label="waleed_tv"',
+    'android:label="Waleed TV"\n        android:banner="@mipmap/ic_launcher"\n'
+    '        android:usesCleartextTraffic="true"',
+)
+
+if "LEANBACK_LAUNCHER" not in m:
+    m = m.replace(
+        '<category android:name="android.intent.category.LAUNCHER"/>',
+        '<category android:name="android.intent.category.LAUNCHER"/>\n'
+        '                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>',
+    )
+manifest.write_text(m)
+print("AndroidManifest patched")
+
+# ---------- iOS ----------
+plist = root / "ios/Runner/Info.plist"
+p = plist.read_text()
+extra = """	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+"""
+if "NSAppTransportSecurity" not in p:
+    idx = p.rfind("</dict>")
+    p = p[:idx] + extra + p[idx:]
+p = re.sub(
+    r"(<key>CFBundleDisplayName</key>\s*<string>)[^<]*(</string>)", r"\1Waleed TV\2", p
+)
+plist.write_text(p)
+print("Info.plist patched")
+
+# media_kit needs iOS 13+
+podfile = root / "ios/Podfile"
+if podfile.exists():
+    pf = podfile.read_text()
+    pf = re.sub(r"^#?\s*platform :ios, '[^']*'", "platform :ios, '15.0'", pf, flags=re.M)
+    podfile.write_text(pf)
+    print("Podfile patched")

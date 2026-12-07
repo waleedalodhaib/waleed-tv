@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+
+import '../api/models.dart';
+import '../api/stremio.dart';
+import 'details_page.dart';
+import 'widgets.dart';
+
+class SearchPage extends StatefulWidget {
+  const SearchPage({super.key});
+  @override
+  State<SearchPage> createState() => _SearchPageState();
+}
+
+class _SearchPageState extends State<SearchPage> {
+  final _ctrl = TextEditingController();
+  Future<List<MetaItem>>? _results;
+
+  void _run() {
+    final q = _ctrl.text.trim();
+    if (q.isEmpty) return;
+    setState(() => _results = Stremio.instance.search(q));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('بحث')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: TextField(
+              controller: _ctrl,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _run(),
+              decoration: const InputDecoration(
+                hintText: 'اكتب اسم فيلم أو مسلسل',
+                prefixIcon: Icon(Icons.search),
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _results == null
+                ? const SizedBox.shrink()
+                : FutureBuilder<List<MetaItem>>(
+                    future: _results,
+                    builder: (context, snap) {
+                      if (snap.connectionState != ConnectionState.done) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final items = snap.data ?? const [];
+                      if (items.isEmpty) return const Center(child: Text('ما فيه نتائج'));
+                      return GridView.builder(
+                        padding: const EdgeInsets.all(24),
+                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 170,
+                          mainAxisSpacing: 22,
+                          crossAxisSpacing: 18,
+                          childAspectRatio: 0.52,
+                        ),
+                        itemCount: items.length,
+                        itemBuilder: (_, i) {
+                          final m = items[i];
+                          return PosterCard(
+                            poster: m.poster,
+                            title: m.name,
+                            subtitle: m.releaseInfo,
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => DetailsPage(type: m.type, id: m.id))),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

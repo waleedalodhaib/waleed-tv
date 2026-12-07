@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate platform folders
+        run: |
+          flutter create --platforms=android,ios --org com.waleed --project-name waleed_tv .
+          python3 ci/patch_platforms.py
+      - run: flutter pub get
+      - name: Build APK
+        run: flutter build apk --release --dart-define=ADDON_URLS="${{ secrets.ADDON_URLS }}"
+      - name: Sign with the fixed key from secrets (so updates install over the old app)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > release.jks
+            BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+            "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
+              --ks release.jks --ks-pass env:KEY_PASS --key-pass env:KEY_PASS \
+              --ks-key-alias waleedtv \
+              --out WaleedTV.apk build/app/outputs/flutter-apk/app-release.apk
+            rm release.jks
+          else
+            cp build/app/outputs/flutter-apk/app-release.apk WaleedTV.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WaleedTV-android
+          path: WaleedTV.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate platform folders
+        run: |
+          flutter create --platforms=android,ios --org com.waleed --project-name waleed_tv .
+          python3 ci/patch_platforms.py
+      - run: flutter pub get
+      - name: Build unsigned IPA (Sideloadly signs it)
+        run: |
+          flutter build ios --release --no-codesign --dart-define=ADDON_URLS="${{ secrets.ADDON_URLS }}"
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr WaleedTV.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WaleedTV-ios
+          path: WaleedTV.ipa
+
+  release:
+    needs: [android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Waleed TV build ${{ github.run_number }}
+          files: |
+            WaleedTV.apk
+            WaleedTV.ipa
