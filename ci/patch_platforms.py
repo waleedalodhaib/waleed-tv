@@ -85,3 +85,36 @@ elif groovy.exists():
         g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
     groovy.write_text(g)
     print("build.gradle patched")
+
+# In-app updater (ota_update): file provider + install result receiver
+m = manifest.read_text()
+if "OtaUpdateFileProvider" not in m:
+    block = (
+        '        <provider\n'
+        '            android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"\n'
+        '            android:authorities="${applicationId}.ota_update_provider"\n'
+        '            android:exported="false"\n'
+        '            android:grantUriPermissions="true">\n'
+        '            <meta-data\n'
+        '                android:name="android.support.FILE_PROVIDER_PATHS"\n'
+        '                android:resource="@xml/filepaths" />\n'
+        '        </provider>\n'
+        '        <receiver\n'
+        '            android:name="sk.fourq.otaupdate.InstallResultReceiver"\n'
+        '            android:exported="false">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="${applicationId}.ACTION_INSTALL_COMPLETE" />\n'
+        '            </intent-filter>\n'
+        '        </receiver>\n'
+    )
+    m = m.replace("    </application>", block + "    </application>", 1)
+    manifest.write_text(m)
+xml_dir = root / "android/app/src/main/res/xml"
+xml_dir.mkdir(parents=True, exist_ok=True)
+(xml_dir / "filepaths.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
+    '    <files-path name="internal_apk_storage" path="ota_update/"/>\n'
+    '</paths>\n'
+)
+print("updater provider added")
