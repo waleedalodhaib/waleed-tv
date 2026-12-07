@@ -178,7 +178,11 @@ class StreamItem {
   /// For sources that must prepare a link first (TorBox): returns the URL.
   final Future<String?> Function()? resolver;
 
+  /// 4 = 4K, 3 = 1080p, 2 = 720p, 1 = 480p, 0 = unknown.
+  final int rank;
+
   StreamItem({
+    this.rank = 0,
     required this.addonName,
     required this.name,
     required this.title,

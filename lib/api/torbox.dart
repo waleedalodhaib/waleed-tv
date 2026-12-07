@@ -135,6 +135,7 @@ class TorBox {
 
     return results
         .map((x) => StreamItem(
+              rank: x.resRank,
               addonName: 'TorBox',
               name: 'TorBox\n${x.resolution.isEmpty ? '—' : x.resolution}',
               title: [

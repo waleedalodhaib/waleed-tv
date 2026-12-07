@@ -19,11 +19,26 @@ class _SettingsPageState extends State<SettingsPage> {
   Map? _account;
   bool _busy = false;
   String? _updateText;
+  int _quality = 3;
+  bool _autoplay = true;
+  bool _autoNext = true;
   int? _progress;
 
   @override
   void initState() {
     super.initState();
+    () async {
+      final q = await SettingsStore.instance.quality();
+      final a = await SettingsStore.instance.autoplay();
+      final n = await SettingsStore.instance.autoNext();
+      if (mounted) {
+        setState(() {
+          _quality = q;
+          _autoplay = a;
+          _autoNext = n;
+        });
+      }
+    }();
     SettingsStore.instance.torboxKey().then((k) async {
       if (!mounted) return;
       setState(() => _ctrl.text = k ?? '');
@@ -176,6 +191,44 @@ class _SettingsPageState extends State<SettingsPage> {
             _Btn('حفظ', Icons.save, () => _saveKey()),
             _Btn('لصق من الحافظة', Icons.content_paste, _paste),
           ]),
+          const Divider(height: 56),
+          const Text('التشغيل', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          const Text('الجودة المفضّلة', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final q in const [(4, '4K'), (3, '1080p'), (2, '720p'), (0, 'أي جودة')])
+              ChoiceChip(
+                label: Text(q.$2),
+                selected: _quality == q.$1,
+                selectedColor: kAccent,
+                onSelected: (_) {
+                  setState(() => _quality = q.$1);
+                  SettingsStore.instance.setQuality(q.$1);
+                },
+              ),
+          ]),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('شغّل أفضل رابط على طول'),
+            subtitle: const Text('بدون ما تختار من قائمة الروابط'),
+            value: _autoplay,
+            activeColor: kAccent,
+            onChanged: (v) {
+              setState(() => _autoplay = v);
+              SettingsStore.instance.setAutoplay(v);
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('شغّل الحلقة اللي بعدها تلقائيًا'),
+            value: _autoNext,
+            activeColor: kAccent,
+            onChanged: (v) {
+              setState(() => _autoNext = v);
+              SettingsStore.instance.setAutoNext(v);
+            },
+          ),
           const Divider(height: 56),
           const Text('المؤشر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),

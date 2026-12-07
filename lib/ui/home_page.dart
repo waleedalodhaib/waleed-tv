@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/models.dart';
 import '../api/stremio.dart';
 import '../data/progress_store.dart';
+import '../data/favorites_store.dart';
 import 'details_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -19,6 +20,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late Future<List<(Addon, CatalogDef)>> _catalogs;
   List<Progress> _continue = const [];
+  List<FavItem> _favs = const [];
 
   @override
   void initState() {
@@ -50,7 +52,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadContinue() async {
     final c = await ProgressStore.instance.continueWatching();
-    if (mounted) setState(() => _continue = c);
+    final f = await FavoritesStore.instance.all();
+    if (mounted) {
+      setState(() {
+        _continue = c;
+        _favs = f;
+      });
+    }
   }
 
   void _open(String type, String id) async {
@@ -137,6 +145,26 @@ class _HomePageState extends State<HomePage> {
                           subtitle: p.episodeLabel,
                           progress: p.fraction,
                           onTap: () => _open(p.type, p.metaId),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                if (_favs.isNotEmpty) ...[
+                  const RowTitle('مفضلتي'),
+                  SizedBox(
+                    height: 290,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                      itemCount: _favs.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 18),
+                      itemBuilder: (_, i) {
+                        final f = _favs[i];
+                        return PosterCard(
+                          poster: f.poster,
+                          title: f.name,
+                          onTap: () => _open(f.type, f.id),
                         );
                       },
                     ),

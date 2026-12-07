@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../api/models.dart';
 import '../api/stremio.dart';
 import '../data/progress_store.dart';
-import 'streams_page.dart';
+import '../data/favorites_store.dart';
+import 'playback.dart';
 import 'widgets.dart';
 
 class DetailsPage extends StatefulWidget {
@@ -19,22 +20,26 @@ class _DetailsPageState extends State<DetailsPage> {
   late final Future<MetaItem?> _meta = Stremio.instance.meta(widget.type, widget.id);
   int? _season;
 
-  void _play(MetaItem m, {Episode? video}) {
-    final videoId = video?.id ?? m.id;
-    final label = video == null
-        ? null
-        : 'م${video.season} ح${video.episode}${video.title.isNotEmpty ? ' · ${video.title}' : ''}';
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StreamsPage(meta: m, type: widget.type, videoId: videoId, episodeLabel: label),
-    ));
+  bool _fav = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FavoritesStore.instance.contains(widget.id).then((v) {
+      if (mounted) setState(() => _fav = v);
+    });
   }
+
+  void _play(MetaItem m, {Episode? video, bool list = false}) =>
+      Playback.start(context, m, widget.type, video, showList: list);
 
   Future<void> _resume(MetaItem m) async {
     final list = await ProgressStore.instance.continueWatching();
     final p = list.where((e) => e.metaId == m.id).firstOrNull;
     if (!mounted) return;
     if (p == null) {
-      _play(m);
+      final first = Playback.ordered(m).firstOrNull;
+      _play(m, video: first);
       return;
     }
     final v = m.videos.where((e) => e.id == p.videoId).firstOrNull;
@@ -107,12 +112,27 @@ class _DetailsPageState extends State<DetailsPage> {
                           style: const TextStyle(fontSize: 15, height: 1.5)),
                     ),
                   const SizedBox(height: 22),
-                  Wrap(spacing: 14, children: [
+                  Wrap(spacing: 14, runSpacing: 14, children: [
                     _Button(
                       autofocus: true,
                       icon: Icons.play_arrow_rounded,
                       label: isSeries ? 'شغّل / أكمل' : 'شغّل',
                       onTap: () => isSeries ? _resume(m) : _play(m),
+                    ),
+                    if (!isSeries)
+                      _Button(
+                        icon: Icons.list,
+                        label: 'كل الروابط',
+                        onTap: () => _play(m, list: true),
+                      ),
+                    _Button(
+                      icon: _fav ? Icons.favorite : Icons.favorite_border,
+                      label: _fav ? 'في مفضلتي' : 'أضف للمفضلة',
+                      onTap: () async {
+                        final now = await FavoritesStore.instance
+                            .toggle(FavItem(m.id, widget.type, m.name, m.poster));
+                        if (mounted) setState(() => _fav = now);
+                      },
                     ),
                   ]),
                   if (isSeries) ...[

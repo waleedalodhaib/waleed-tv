@@ -8,7 +8,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../api/models.dart';
 import '../api/subtitles.dart';
 import '../data/progress_store.dart';
+import 'playback.dart';
 import 'tv_pointer.dart';
+import '../data/settings_store.dart';
 import 'widgets.dart';
 
 class PlayerPage extends StatefulWidget {
@@ -49,6 +51,8 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _overlay = true;
   Duration _resumeAt = Duration.zero;
   List<SubtitleItem> _subs2 = const [];
+  late final Episode? _next = Playback.next(widget.meta, widget.videoId);
+  bool _goingNext = false;
   String _subLabel = 'بدون';
 
   @override
@@ -70,10 +74,23 @@ class _PlayerPageState extends State<PlayerPage> {
         if (_resumeAt > Duration.zero && _resumeAt < d) _player.seek(_resumeAt);
       }
     }));
+    _subs.add(_player.stream.completed.listen((done) async {
+      if (!done || _next == null || _goingNext) return;
+      if (await SettingsStore.instance.autoNext()) _playNext();
+    }));
     await _player.open(Media(widget.url, httpHeaders: widget.stream.headers));
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _bumpOverlay();
     _loadSubtitles();
+  }
+
+  Future<void> _playNext() async {
+    if (_next == null || _goingNext || !mounted) return;
+    _goingNext = true;
+    await _save();
+    await _player.pause();
+    if (!mounted) return;
+    await Playback.start(context, widget.meta, widget.type, _next, replace: true);
   }
 
   Future<void> _loadSubtitles() async {
@@ -204,8 +221,18 @@ class _PlayerPageState extends State<PlayerPage> {
       _pickSubtitle();
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.arrowUp) {
-      _bumpOverlay();
+    if (k == LogicalKeyboardKey.arrowUp && e is KeyDownEvent) {
+      // Up: skip intro early in an episode, otherwise just show the controls.
+      final pos = _player.state.position;
+      if (widget.episodeLabel != null && pos < const Duration(minutes: 6)) {
+        _seekBy(85);
+      } else {
+        _bumpOverlay();
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaTrackNext || k == LogicalKeyboardKey.channelUp) {
+      if (e is KeyDownEvent) _playNext();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -308,6 +335,40 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ]),
               const Spacer(),
+              StreamBuilder<Duration>(
+                stream: _player.stream.position,
+                builder: (_, __) {
+                  final pos = _player.state.position;
+                  final dur = _player.state.duration;
+                  final isEpisode = widget.episodeLabel != null;
+                  final showSkip = isEpisode && pos > const Duration(seconds: 5) &&
+                      pos < const Duration(minutes: 6);
+                  final showNext = _next != null &&
+                      dur > Duration.zero && dur - pos < const Duration(minutes: 3);
+                  if (!showSkip && !showNext) return const SizedBox.shrink();
+                  return Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(spacing: 12, children: [
+                      if (showSkip)
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: Colors.white24),
+                          onPressed: () => _seekBy(85),
+                          icon: const Icon(Icons.fast_forward),
+                          label: const Text('تخطي المقدمة'),
+                        ),
+                      if (showNext)
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: kAccent, foregroundColor: Colors.black),
+                          onPressed: _playNext,
+                          icon: const Icon(Icons.skip_next),
+                          label: const Text('الحلقة التالية'),
+                        ),
+                    ]),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
               StreamBuilder<Duration>(
                 stream: _player.stream.position,
                 builder: (_, __) {

@@ -27,4 +27,23 @@ class SettingsStore {
       _cachedKey = k;
     }
   }
+
+  // ---- Playback preferences ----
+  static const _quality = 'pref_quality'; // 4 = 4K, 3 = 1080p, 2 = 720p, 0 = any
+  static const _autoplay = 'pref_autoplay';
+  static const _autonext = 'pref_autonext';
+
+  Future<int> quality() async => (await SharedPreferences.getInstance()).getInt(_quality) ?? 3;
+  Future<void> setQuality(int v) async =>
+      (await SharedPreferences.getInstance()).setInt(_quality, v);
+
+  Future<bool> autoplay() async =>
+      (await SharedPreferences.getInstance()).getBool(_autoplay) ?? true;
+  Future<void> setAutoplay(bool v) async =>
+      (await SharedPreferences.getInstance()).setBool(_autoplay, v);
+
+  Future<bool> autoNext() async =>
+      (await SharedPreferences.getInstance()).getBool(_autonext) ?? true;
+  Future<void> setAutoNext(bool v) async =>
+      (await SharedPreferences.getInstance()).setBool(_autonext, v);
 }
