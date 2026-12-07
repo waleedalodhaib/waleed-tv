@@ -107,7 +107,7 @@ class MetaItem {
   final String? releaseInfo;
   final String? imdbRating;
   final List<String> genres;
-  final List<Video> videos;
+  final List<Episode> videos;
 
   MetaItem({
     required this.id,
@@ -136,12 +136,12 @@ class MetaItem {
         genres: ((j['genres'] as List?) ?? const []).map((e) => e.toString()).toList(),
         videos: ((j['videos'] as List?) ?? const [])
             .whereType<Map>()
-            .map((e) => Video.fromJson(Map<String, dynamic>.from(e)))
+            .map((e) => Episode.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
       );
 }
 
-class Video {
+class Episode {
   final String id;
   final String title;
   final int season;
@@ -149,7 +149,7 @@ class Video {
   final String? thumbnail;
   final String? overview;
 
-  Video({
+  Episode({
     required this.id,
     required this.title,
     required this.season,
@@ -158,7 +158,7 @@ class Video {
     this.overview,
   });
 
-  factory Video.fromJson(Map<String, dynamic> j) => Video(
+  factory Episode.fromJson(Map<String, dynamic> j) => Episode(
         id: j['id']?.toString() ?? '',
         title: (j['name'] ?? j['title'] ?? '').toString(),
         season: int.tryParse('${j['season'] ?? 0}') ?? 0,

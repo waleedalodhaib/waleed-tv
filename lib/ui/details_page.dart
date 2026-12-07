@@ -19,7 +19,7 @@ class _DetailsPageState extends State<DetailsPage> {
   late final Future<MetaItem?> _meta = Stremio.instance.meta(widget.type, widget.id);
   int? _season;
 
-  void _play(MetaItem m, {Video? video}) {
+  void _play(MetaItem m, {Episode? video}) {
     final videoId = video?.id ?? m.id;
     final label = video == null
         ? null
