@@ -306,6 +306,7 @@ class _PlayerPageState extends State<PlayerPage> {
       type: widget.type,
       name: widget.meta.name,
       poster: widget.meta.poster,
+      background: widget.meta.background,
       episodeLabel: widget.episodeLabel,
       positionMs: pos.inMilliseconds,
       durationMs: dur.inMilliseconds,

@@ -40,12 +40,14 @@ class WaleedTvApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0E0B09),
+        scaffoldBackgroundColor: const Color(0xFF0B0A0F),
+        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF0B0A0F), elevation: 0, centerTitle: false),
+        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
         colorScheme: ColorScheme.fromSeed(
           seedColor: accent,
           brightness: Brightness.dark,
           primary: accent,
-          surface: const Color(0xFF1A1512),
+          surface: const Color(0xFF17151D),
         ),
         focusColor: accent.withValues(alpha: 0.25),
       ),

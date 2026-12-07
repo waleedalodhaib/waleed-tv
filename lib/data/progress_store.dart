@@ -9,6 +9,7 @@ class Progress {
   final String type;
   final String name;
   final String? poster;
+  final String? background;
   final String? episodeLabel;
   final int positionMs;
   final int durationMs;
@@ -20,6 +21,7 @@ class Progress {
     required this.type,
     required this.name,
     this.poster,
+    this.background,
     this.episodeLabel,
     required this.positionMs,
     required this.durationMs,
@@ -35,6 +37,7 @@ class Progress {
         'type': type,
         'name': name,
         'poster': poster,
+        'background': background,
         'episodeLabel': episodeLabel,
         'positionMs': positionMs,
         'durationMs': durationMs,
@@ -47,6 +50,7 @@ class Progress {
         type: j['type'] as String,
         name: j['name'] as String,
         poster: j['poster'] as String?,
+        background: j['background'] as String?,
         episodeLabel: j['episodeLabel'] as String?,
         positionMs: (j['positionMs'] as num).toInt(),
         durationMs: (j['durationMs'] as num).toInt(),

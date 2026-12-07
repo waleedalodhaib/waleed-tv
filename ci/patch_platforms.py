@@ -118,3 +118,33 @@ xml_dir.mkdir(parents=True, exist_ok=True)
     '</paths>\n'
 )
 print("updater provider added")
+
+# ---------- App icon + Android TV banner ----------
+import json, shutil
+icons = root / "ci/icons"
+res = root / "android/app/src/main/res"
+for folder, px in {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96,
+                   "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}.items():
+    (res / folder).mkdir(parents=True, exist_ok=True)
+    shutil.copy(icons / f"icon_{px}.png", res / folder / "ic_launcher.png")
+(res / "drawable-xhdpi").mkdir(parents=True, exist_ok=True)
+shutil.copy(icons / "banner_640.png", res / "drawable-xhdpi" / "banner.png")
+m = manifest.read_text().replace('android:banner="@mipmap/ic_launcher"', 'android:banner="@drawable/banner"')
+manifest.write_text(m)
+
+appicon = root / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
+contents = appicon / "Contents.json"
+if contents.exists():
+    data = json.loads(contents.read_text())
+    for img in data.get("images", []):
+        name = img.get("filename")
+        if not name:
+            continue
+        size = float(img["size"].split("x")[0])
+        scale = int(img.get("scale", "1x").replace("x", ""))
+        px = int(round(size * scale))
+        src = icons / f"icon_{px}.png"
+        if not src.exists():
+            src = icons / "icon_1024.png"
+        shutil.copy(src, appicon / name)
+print("icons installed")

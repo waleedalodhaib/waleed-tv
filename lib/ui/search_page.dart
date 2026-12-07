@@ -24,7 +24,8 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('بحث')),
+      backgroundColor: kBg,
+      appBar: AppBar(title: const Text('بحث'), backgroundColor: Colors.transparent),
       body: Column(
         children: [
           Padding(
@@ -58,12 +59,14 @@ class _SearchPageState extends State<SearchPage> {
                           maxCrossAxisExtent: 170,
                           mainAxisSpacing: 22,
                           crossAxisSpacing: 18,
-                          childAspectRatio: 0.52,
+                          childAspectRatio: 0.5,
                         ),
                         itemCount: items.length,
                         itemBuilder: (_, i) {
                           final m = items[i];
                           return PosterCard(
+                            id: m.id,
+                            imdbRating: m.imdbRating,
                             poster: m.poster,
                             title: m.name,
                             subtitle: m.releaseInfo,

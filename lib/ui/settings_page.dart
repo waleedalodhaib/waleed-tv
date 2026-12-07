@@ -23,6 +23,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoplay = true;
   bool _autoNext = true;
   String _audio = 'eng';
+  final _mdbCtrl = TextEditingController();
   int? _progress;
 
   @override
@@ -33,6 +34,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final a = await SettingsStore.instance.autoplay();
       final n = await SettingsStore.instance.autoNext();
       final au = await SettingsStore.instance.audioLang();
+      _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
       if (mounted) {
         setState(() {
           _quality = q;
@@ -110,6 +112,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: kBg,
       appBar: AppBar(title: const Text('الإعدادات')),
       body: ListView(
         padding: const EdgeInsets.all(28),
@@ -254,6 +257,54 @@ class _SettingsPageState extends State<SettingsPage> {
               SettingsStore.instance.setAutoNext(v);
             },
           ),
+          const Divider(height: 56),
+          const Text('تقييم Rotten Tomatoes (اختياري)',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text(
+            'تقييم IMDb يطلع على البوسترات بدون أي شيء. عشان يطلع Rotten Tomatoes بجانبه، أضف مفتاح MDBList المجاني (mdblist.com ← Preferences ← API).',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: (node, e) {
+              if (e is KeyUpEvent) return KeyEventResult.ignored;
+              if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+                FocusScope.of(context).nextFocus();
+                return KeyEventResult.handled;
+              }
+              if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+                FocusScope.of(context).previousFocus();
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: TextField(
+              controller: _mdbCtrl,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'مفتاح MDBList',
+              ),
+              onSubmitted: (v) async {
+                await SettingsStore.instance.setMdblistKey(v);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('انحفظ ✓')));
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(children: [
+            _Btn('حفظ', Icons.save, () async {
+              await SettingsStore.instance.setMdblistKey(_mdbCtrl.text);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انحفظ ✓')));
+              }
+            }),
+          ]),
           const Divider(height: 56),
           const Text('المؤشر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),

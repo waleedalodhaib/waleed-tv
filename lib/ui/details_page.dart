@@ -71,37 +71,64 @@ class _DetailsPageState extends State<DetailsPage> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              Opacity(opacity: 0.35, child: NetImage(m.background ?? m.poster)),
+              Container(color: kBg),
+              Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.85,
+                  width: double.infinity,
+                  child: NetImage(m.background ?? m.poster, alignment: Alignment.topCenter),
+                ),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerRight,
+                    end: Alignment.centerLeft,
+                    colors: [Color(0xF00B0A0F), Color(0x800B0A0F), Colors.transparent],
+                    stops: [0, 0.5, 0.85],
+                  ),
+                ),
+              ),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xFF0E0B09)],
-                    stops: [0.0, 0.7],
+                    colors: [Colors.transparent, Color(0xCC0B0A0F), kBg],
+                    stops: [0.0, 0.6, 0.85],
                   ),
                 ),
               ),
               ListView(
-                padding: const EdgeInsets.fromLTRB(40, 48, 40, 40),
+                padding: const EdgeInsets.fromLTRB(48, 70, 48, 48),
                 children: [
                   if (m.logo != null)
                     Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: SizedBox(height: 90, child: NetImage(m.logo, fit: BoxFit.contain)),
+                      child: SizedBox(
+                          height: 120,
+                          width: 460,
+                          child: NetImage(m.logo,
+                              fit: BoxFit.contain, alignment: AlignmentDirectional.centerStart.resolve(TextDirection.rtl))),
                     )
                   else
                     Text(m.name,
-                        style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
+                        style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 10),
-                  Text(
-                    [
-                      if (m.releaseInfo != null) m.releaseInfo!,
-                      if (m.imdbRating != null) 'IMDb ${m.imdbRating}',
-                      ...m.genres.take(3),
-                    ].join('  ·  '),
-                    style: const TextStyle(color: Colors.white70),
-                  ),
+                  Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: RatingRow(id: m.id, imdb: m.imdbRating, scale: 1.3),
+                    ),
+                    Text(
+                      [
+                        if (m.releaseInfo != null) m.releaseInfo!,
+                        ...m.genres.take(3),
+                      ].join('  ·  '),
+                      style: const TextStyle(color: Colors.white70, fontSize: 15),
+                    ),
+                  ]),
                   const SizedBox(height: 14),
                   if (m.description != null)
                     ConstrainedBox(

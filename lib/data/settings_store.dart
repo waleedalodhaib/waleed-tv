@@ -52,4 +52,19 @@ class SettingsStore {
       (await SharedPreferences.getInstance()).getString(_audio) ?? 'eng';
   Future<void> setAudioLang(String v) async =>
       (await SharedPreferences.getInstance()).setString(_audio, v);
+
+  static const _mdblist = 'mdblist_api_key';
+  Future<String?> mdblistKey() async {
+    final k = (await SharedPreferences.getInstance()).getString(_mdblist)?.trim();
+    return (k == null || k.isEmpty) ? null : k;
+  }
+
+  Future<void> setMdblistKey(String? v) async {
+    final p = await SharedPreferences.getInstance();
+    if (v == null || v.trim().isEmpty) {
+      await p.remove(_mdblist);
+    } else {
+      await p.setString(_mdblist, v.trim());
+    }
+  }
 }
