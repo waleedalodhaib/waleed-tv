@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/models.dart';
 import '../api/stremio.dart';
+import '../api/torbox.dart';
 import 'player_page.dart';
 import 'widgets.dart';
 
@@ -18,6 +19,35 @@ class StreamsPage extends StatelessWidget {
     required this.videoId,
     this.episodeLabel,
   });
+
+  Future<void> _open(BuildContext context, StreamItem s) async {
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator(color: kAccent)),
+    );
+    String? url;
+    try {
+      url = await s.resolveUrl();
+    } catch (_) {}
+    nav.pop();
+    if (url == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('ما قدرت أجهّز هذا الرابط، جرّب غيره')));
+      return;
+    }
+    nav.push(MaterialPageRoute(
+      builder: (_) => PlayerPage(
+        meta: meta,
+        type: type,
+        videoId: videoId,
+        episodeLabel: episodeLabel,
+        stream: s,
+        url: url!,
+      ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +66,15 @@ class StreamsPage extends StatelessWidget {
                       SizedBox(height: 14),
                       Text('أدوّر على روابط…'),
                     ])
-                  : const Text('ما لقيت روابط تشتغل'),
+                  : FutureBuilder<bool>(
+                      future: TorBox.instance.hasKey(),
+                      builder: (_, k) => Text(
+                        k.data == false
+                            ? 'أضف مفتاح TorBox من الإعدادات عشان تطلع الروابط'
+                            : 'ما لقيت روابط جاهزة',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
             );
           }
           return ListView.separated(
@@ -54,15 +92,7 @@ class StreamsPage extends StatelessWidget {
               return TvFocusable(
                 autofocus: i == 0,
                 focusScale: 1.02,
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => PlayerPage(
-                    meta: meta,
-                    type: type,
-                    videoId: videoId,
-                    episodeLabel: episodeLabel,
-                    stream: s,
-                  ),
-                )),
+                onTap: () => _open(context, s),
                 child: Container(
                   color: Colors.white.withValues(alpha: 0.06),
                   padding: const EdgeInsets.all(14),

@@ -5,6 +5,9 @@ import '../api/stremio.dart';
 import '../data/progress_store.dart';
 import 'details_page.dart';
 import 'search_page.dart';
+import 'settings_page.dart';
+import '../api/torbox.dart';
+import '../data/updater.dart';
 import 'widgets.dart';
 
 class HomePage extends StatefulWidget {
@@ -22,6 +25,27 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _catalogs = Stremio.instance.homeCatalogs();
     _loadContinue();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _firstRunChecks());
+  }
+
+  Future<void> _firstRunChecks() async {
+    if (!await TorBox.instance.hasKey()) {
+      if (!mounted) return;
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+      return;
+    }
+    final n = await Updater.newerBuild();
+    if (n == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 8),
+      content: Text('فيه نسخة جديدة ($n)'),
+      action: SnackBarAction(
+        label: 'الإعدادات',
+        onPressed: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+      ),
+    ));
   }
 
   Future<void> _loadContinue() async {
@@ -62,6 +86,20 @@ class _HomePageState extends State<HomePage> {
                           style: TextStyle(
                               fontSize: 28, fontWeight: FontWeight.w800, color: kAccent)),
                       const Spacer(),
+                      TvFocusable(
+                        radius: const BorderRadius.all(Radius.circular(30)),
+                        onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const SettingsPage())),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                          child: Row(children: [
+                            Icon(Icons.settings),
+                            SizedBox(width: 8),
+                            Text('الإعدادات'),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       TvFocusable(
                         radius: const BorderRadius.all(Radius.circular(30)),
                         onTap: () async {

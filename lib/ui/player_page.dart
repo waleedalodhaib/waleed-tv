@@ -15,6 +15,7 @@ class PlayerPage extends StatefulWidget {
   final String videoId;
   final String? episodeLabel;
   final StreamItem stream;
+  final String url;
 
   const PlayerPage({
     super.key,
@@ -22,6 +23,7 @@ class PlayerPage extends StatefulWidget {
     required this.type,
     required this.videoId,
     required this.stream,
+    required this.url,
     this.episodeLabel,
   });
 
@@ -63,7 +65,7 @@ class _PlayerPageState extends State<PlayerPage> {
         if (_resumeAt > Duration.zero && _resumeAt < d) _player.seek(_resumeAt);
       }
     }));
-    await _player.open(Media(widget.stream.url!, httpHeaders: widget.stream.headers));
+    await _player.open(Media(widget.url, httpHeaders: widget.stream.headers));
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _bumpOverlay();
   }

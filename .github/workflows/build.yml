@@ -4,12 +4,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'   # weekly: keeps the signing key cache alive
 
 permissions:
   contents: write
 
 jobs:
+  keep-key:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: signing
+          key: signing-key-v1
+
   android:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,29 +39,43 @@ jobs:
           python3 ci/patch_platforms.py
       - run: flutter pub get
       - name: Build APK
-        run: flutter build apk --release --dart-define=ADDON_URLS="${{ secrets.ADDON_URLS }}"
-      - name: Sign with the fixed key from secrets (so updates install over the old app)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: flutter build apk --release --dart-define=BUILD_NUMBER=${{ github.run_number }}
+      - name: Restore the app signing key
+        id: key
+        uses: actions/cache/restore@v4
+        with:
+          path: signing
+          key: signing-key-v1
+      - name: Create the signing key (first build only)
+        if: steps.key.outputs.cache-hit != 'true'
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > release.jks
-            BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
-            "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
-              --ks release.jks --ks-pass env:KEY_PASS --key-pass env:KEY_PASS \
-              --ks-key-alias waleedtv \
-              --out WaleedTV.apk build/app/outputs/flutter-apk/app-release.apk
-            rm release.jks
-          else
-            cp build/app/outputs/flutter-apk/app-release.apk WaleedTV.apk
-          fi
+          mkdir -p signing
+          keytool -genkeypair -keystore signing/release.jks -storepass "$KS_PASS" -keypass "$KS_PASS" \
+            -alias waleedtv -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Waleed TV, C=SA"
+        env:
+          KS_PASS: waleedtv-local
+      - name: Save the signing key
+        if: steps.key.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: signing
+          key: signing-key-v1
+      - name: Sign (same key every build, so updates install over the old app)
+        env:
+          KS_PASS: waleedtv-local
+        run: |
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
+            --ks signing/release.jks --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+            --ks-key-alias waleedtv \
+            --out WaleedTV.apk build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: WaleedTV-android
           path: WaleedTV.apk
 
   ios:
+    if: github.event_name != 'schedule'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -65,7 +91,7 @@ jobs:
       - run: flutter pub get
       - name: Build unsigned IPA (Sideloadly signs it)
         run: |
-          flutter build ios --release --no-codesign --dart-define=ADDON_URLS="${{ secrets.ADDON_URLS }}"
+          flutter build ios --release --no-codesign --dart-define=BUILD_NUMBER=${{ github.run_number }}
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr WaleedTV.ipa Payload
@@ -76,7 +102,7 @@ jobs:
 
   release:
     needs: [android, ios]
-    if: ${{ always() && needs.android.result == 'success' }}
+    if: ${{ always() && github.event_name != 'schedule' && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

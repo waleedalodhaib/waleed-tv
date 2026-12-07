@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import 'torbox.dart';
 import 'models.dart';
 
 /// Client for the Stremio add-on protocol (manifest / catalog / meta / stream).
@@ -24,6 +25,8 @@ class Stremio {
       return null;
     }
   }
+
+  void resetAddons() => _addons = null;
 
   Future<List<Addon>> addons() async {
     if (_addons != null) return _addons!;
@@ -100,7 +103,11 @@ class Stremio {
       final providers = (await addons())
           .where((a) => a.provides('stream') && a.supportsId(videoId))
           .toList();
-      await Future.wait(providers.map((a) async {
+      final torbox = TorBox.instance.streams(videoId).then((items) {
+        all.insertAll(0, items);
+        if (!controller.isClosed && items.isNotEmpty) controller.add(List.of(all));
+      });
+      await Future.wait([torbox, ...providers.map((a) async {
         final j = await _get('${a.base}/stream/$type/${_enc(videoId)}.json',
             timeout: const Duration(seconds: 30));
         final items = ((j?['streams'] as List?) ?? const [])
@@ -110,7 +117,7 @@ class Stremio {
             .toList();
         all.addAll(items);
         if (!controller.isClosed) controller.add(List.of(all));
-      }));
+      })]);
       if (!controller.isClosed) {
         if (all.isEmpty) controller.add(const []);
         await controller.close();

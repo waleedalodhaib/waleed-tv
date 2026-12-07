@@ -14,6 +14,7 @@ m = manifest.read_text()
 
 features = (
     '    <uses-permission android:name="android.permission.INTERNET"/>\n'
+    '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
     '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
     '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
 )

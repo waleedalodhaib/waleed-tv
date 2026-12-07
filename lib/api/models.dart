@@ -175,15 +175,21 @@ class StreamItem {
   final String? url;
   final Map<String, String> headers;
 
+  /// For sources that must prepare a link first (TorBox): returns the URL.
+  final Future<String?> Function()? resolver;
+
   StreamItem({
     required this.addonName,
     required this.name,
     required this.title,
     this.url,
     this.headers = const {},
+    this.resolver,
   });
 
-  bool get playable => url != null && url!.startsWith('http');
+  bool get playable => (url != null && url!.startsWith('http')) || resolver != null;
+
+  Future<String?> resolveUrl() async => url ?? await resolver?.call();
 
   factory StreamItem.fromJson(String addonName, Map<String, dynamic> j) {
     final headers = <String, String>{};
