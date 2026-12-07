@@ -10,6 +10,10 @@ import '../data/progress_store.dart';
 import '../data/updater.dart';
 import 'details_page.dart';
 import 'playback.dart';
+import 'browse_page.dart';
+import 'item_menu.dart';
+import 'rows.dart';
+import '../api/translate.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
@@ -108,6 +112,10 @@ class _HomePageState extends State<HomePage> {
                 FutureBuilder<List<MetaItem>>(
                   future: _featured,
                   builder: (_, f) => _Hero(
+                    onPage: (page) async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+                      _loadContinue();
+                    },
                     items: f.data ?? const [],
                     autofocus: _continue.isEmpty,
                     onDetails: (m) => _open(m.type, m.id),
@@ -139,6 +147,12 @@ class _HomePageState extends State<HomePage> {
                           subtitle: p.episodeLabel,
                           progress: p.fraction,
                           onTap: () => _open(p.type, p.metaId),
+                          onLongPress: () => showItemMenu(
+                            context,
+                            ItemRef(p.metaId, p.type, p.name,
+                                poster: p.poster, background: p.background),
+                            onChanged: _loadContinue,
+                          ),
                         );
                       },
                     ),
@@ -146,7 +160,7 @@ class _HomePageState extends State<HomePage> {
                 ],
                 if (_favs.isNotEmpty) ...[
                   const RowTitle('مفضلتي'),
-                  _PosterRow(
+                  PosterRow(
                     count: _favs.length,
                     builder: (i) {
                       final f = _favs[i];
@@ -155,6 +169,11 @@ class _HomePageState extends State<HomePage> {
                         poster: f.poster,
                         title: f.name,
                         onTap: () => _open(f.type, f.id),
+                        onLongPress: () => showItemMenu(
+                          context,
+                          ItemRef(f.id, f.type, f.name, poster: f.poster),
+                          onChanged: _loadContinue,
+                        ),
                       );
                     },
                   ),
@@ -164,12 +183,19 @@ class _HomePageState extends State<HomePage> {
                     padding: EdgeInsets.all(60),
                     child: Center(child: CircularProgressIndicator(color: kAccent)),
                   ),
+                if (rows.isNotEmpty)
+                  Top10Row(
+                    addon: rows.first.$1,
+                    catalog: rows.first.$2,
+                    title: 'أفضل 10 اليوم · ${_typeLabel(rows.first.$2.type)}',
+                    onChanged: _loadContinue,
+                  ),
                 for (final r in rows)
-                  _CatalogRow(
+                  CatalogRow(
                     addon: r.$1,
                     catalog: r.$2,
                     title: _catalogTitle(r.$2),
-                    onOpen: _open,
+                    onChanged: _loadContinue,
                   ),
               ],
             );
@@ -188,8 +214,10 @@ class _Hero extends StatefulWidget {
   final void Function(MetaItem) onDetails;
   final VoidCallback onSearch;
   final VoidCallback onSettings;
+  final void Function(Widget page) onPage;
 
   const _Hero({
+    required this.onPage,
     required this.items,
     required this.autofocus,
     required this.onDetails,
@@ -271,6 +299,10 @@ class _HeroState extends State<_Hero> {
                 const Text(' TV',
                     style: TextStyle(
                         fontSize: 26, fontWeight: FontWeight.w900, color: kAccent, letterSpacing: -0.5)),
+                const SizedBox(width: 28),
+                _NavText('أفلام', () => widget.onPage(const BrowsePage(type: 'movie'))),
+                _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series'))),
+                _NavText('قائمتي', () => widget.onPage(const MyListPage())),
                 const Spacer(),
                 _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch),
                 const SizedBox(width: 12),
@@ -314,10 +346,13 @@ class _HeroState extends State<_Hero> {
                           style: const TextStyle(color: Colors.white70, fontSize: 15)),
                   ]),
                   const SizedBox(height: 12),
-                  Text(m.description ?? '',
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 16, height: 1.5, color: Colors.white)),
+                  FutureBuilder<String>(
+                    future: Translate.instance.toArabic(m.description),
+                    builder: (_, t) => Text(t.data ?? m.description ?? '',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16, height: 1.5, color: Colors.white)),
+                  ),
                   const SizedBox(height: 20),
                   Wrap(spacing: 14, runSpacing: 12, children: [
                     PillButton(
@@ -381,85 +416,23 @@ class _IconPill extends StatelessWidget {
       );
 }
 
-// ---------------- rows ----------------
 
-class _PosterRow extends StatelessWidget {
-  final int count;
-  final Widget Function(int) builder;
-  const _PosterRow({required this.count, required this.builder});
+class _NavText extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _NavText(this.label, this.onTap);
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 312,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-          itemCount: count,
-          separatorBuilder: (_, __) => const SizedBox(width: 20),
-          itemBuilder: (_, i) => builder(i),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: TvFocusable(
+          radius: const BorderRadius.all(Radius.circular(24)),
+          focusScale: 1.06,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+          ),
         ),
       );
-}
-
-class _CatalogRow extends StatefulWidget {
-  final Addon addon;
-  final CatalogDef catalog;
-  final String title;
-  final void Function(String type, String id) onOpen;
-
-  const _CatalogRow({
-    required this.addon,
-    required this.catalog,
-    required this.title,
-    required this.onOpen,
-  });
-
-  @override
-  State<_CatalogRow> createState() => _CatalogRowState();
-}
-
-class _CatalogRowState extends State<_CatalogRow> {
-  late final Future<List<MetaItem>> _items = Stremio.instance.catalog(widget.addon, widget.catalog);
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<List<MetaItem>>(
-      future: _items,
-      builder: (context, snap) {
-        final items = snap.data ?? const [];
-        if (snap.connectionState == ConnectionState.done && items.isEmpty) {
-          return const SizedBox.shrink();
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            RowTitle(widget.title),
-            items.isEmpty
-                ? const SizedBox(
-                    height: 312, child: Center(child: CircularProgressIndicator(color: kAccent)))
-                : _PosterRow(
-                    count: items.length,
-                    builder: (i) {
-                      final m = items[i];
-                      return PosterCard(
-                        id: m.id,
-                        imdbRating: m.imdbRating,
-                        backdrop: m.background,
-                        poster: m.poster,
-                        title: m.name,
-                        subtitle: [
-                          if (m.releaseInfo != null) m.releaseInfo!,
-                          if (m.genres.isNotEmpty) m.genres.first,
-                        ].join(' · '),
-                        onTap: () =>
-                            widget.onOpen(m.type.isEmpty ? widget.catalog.type : m.type, m.id),
-                      );
-                    },
-                  ),
-          ],
-        );
-      },
-    );
-  }
 }

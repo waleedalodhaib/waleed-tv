@@ -24,6 +24,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoNext = true;
   String _audio = 'eng';
   final _mdbCtrl = TextEditingController();
+  final _subdlCtrl = TextEditingController();
+  bool _arabic = true;
   int? _progress;
 
   @override
@@ -35,6 +37,9 @@ class _SettingsPageState extends State<SettingsPage> {
       final n = await SettingsStore.instance.autoNext();
       final au = await SettingsStore.instance.audioLang();
       _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
+      _subdlCtrl.text = await SettingsStore.instance.subdlKey() ?? '';
+      final ar = await SettingsStore.instance.arabicDescriptions();
+      if (mounted) setState(() => _arabic = ar);
       if (mounted) {
         setState(() {
           _quality = q;
@@ -258,6 +263,29 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           const Divider(height: 56),
+          const Text('الترجمة واللغة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('وصف الأفلام والمسلسلات بالعربي'),
+            value: _arabic,
+            activeColor: kAccent,
+            onChanged: (v) {
+              setState(() => _arabic = v);
+              SettingsStore.instance.setArabicDescriptions(v);
+            },
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'ترجمات SubDL: أضف مفتاحك المجاني من subdl.com (حسابك ← API). ترجمات OpenSubtitles تشتغل بدون مفتاح.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          _KeyField(
+            controller: _subdlCtrl,
+            hint: 'مفتاح SubDL',
+            onSave: (v) => SettingsStore.instance.setSubdlKey(v),
+          ),
+          const Divider(height: 56),
           const Text('تقييم Rotten Tomatoes (اختياري)',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
@@ -325,6 +353,58 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+}
+
+class _KeyField extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final Future<void> Function(String) onSave;
+  const _KeyField({required this.controller, required this.hint, required this.onSave});
+
+  @override
+  Widget build(BuildContext context) {
+    Future<void> save() async {
+      await onSave(controller.text);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انحفظ ✓')));
+      }
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, e) {
+          if (e is KeyUpEvent) return KeyEventResult.ignored;
+          if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+            FocusScope.of(context).nextFocus();
+            return KeyEventResult.handled;
+          }
+          if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+            FocusScope.of(context).previousFocus();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: TextField(
+          controller: controller,
+          decoration: InputDecoration(border: const OutlineInputBorder(), hintText: hint),
+          onSubmitted: (_) => save(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Wrap(spacing: 12, children: [
+        _Btn('حفظ', Icons.save, save),
+        _Btn('لصق', Icons.content_paste, () async {
+          final d = await Clipboard.getData(Clipboard.kTextPlain);
+          if (d?.text != null) {
+            controller.text = d!.text!.trim();
+            await save();
+          }
+        }),
+      ]),
+    ]);
   }
 }
 

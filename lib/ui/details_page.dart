@@ -5,6 +5,8 @@ import '../api/stremio.dart';
 import '../data/progress_store.dart';
 import '../data/favorites_store.dart';
 import 'playback.dart';
+import 'rows.dart';
+import '../api/translate.dart';
 import 'widgets.dart';
 
 class DetailsPage extends StatefulWidget {
@@ -21,6 +23,65 @@ class _DetailsPageState extends State<DetailsPage> {
   int? _season;
 
   bool _fav = false;
+  Map<String, Progress> _progress = const {};
+
+  Future<void> _loadProgress() async {
+    final all = await ProgressStore.instance.all();
+    if (mounted) setState(() => _progress = all);
+  }
+
+  Future<void> _episodeMenu(MetaItem m, Episode e) async {
+    final watched = _progress[e.id]?.finished ?? false;
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xF2151219),
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            autofocus: true,
+            leading: const Icon(Icons.play_arrow_rounded, color: kAccent),
+            title: const Text('شغّل الحلقة'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _play(m, video: e);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.list, color: kAccent),
+            title: const Text('اختيار رابط بنفسي'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _play(m, video: e, list: true);
+            },
+          ),
+          ListTile(
+            leading: Icon(watched ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                color: kAccent),
+            title: Text(watched ? 'علّمها كغير مُشاهَدة' : 'علّمها كمُشاهَدة'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              if (watched) {
+                await ProgressStore.instance.markUnwatched(e.id);
+              } else {
+                await ProgressStore.instance.markWatched(
+                  videoId: e.id,
+                  metaId: m.id,
+                  type: widget.type,
+                  name: m.name,
+                  poster: m.poster,
+                  background: m.background,
+                  episodeLabel: Playback.label(e),
+                );
+              }
+              _loadProgress();
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -28,6 +89,7 @@ class _DetailsPageState extends State<DetailsPage> {
     FavoritesStore.instance.contains(widget.id).then((v) {
       if (mounted) setState(() => _fav = v);
     });
+    _loadProgress();
   }
 
   void _play(MetaItem m, {Episode? video, bool list = false}) =>
@@ -133,10 +195,13 @@ class _DetailsPageState extends State<DetailsPage> {
                   if (m.description != null)
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 760),
-                      child: Text(m.description!,
-                          maxLines: 5,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 15, height: 1.5)),
+                      child: FutureBuilder<String>(
+                        future: Translate.instance.toArabic(m.description),
+                        builder: (_, t) => Text(t.data ?? m.description!,
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16, height: 1.6)),
+                      ),
                     ),
                   const SizedBox(height: 22),
                   Wrap(spacing: 14, runSpacing: 14, children: [
@@ -195,14 +260,39 @@ class _DetailsPageState extends State<DetailsPage> {
                         padding: const EdgeInsets.only(bottom: 12),
                         child: TvFocusable(
                           focusScale: 1.02,
-                          onTap: () => _play(m, video: e),
+                          onTap: () async {
+                            _play(m, video: e);
+                          },
+                          onLongPress: () => _episodeMenu(m, e),
                           child: Container(
                             color: Colors.white.withValues(alpha: 0.05),
                             child: Row(children: [
                               SizedBox(
-                                width: 200,
+                                width: 220,
                                 child: AspectRatio(
-                                    aspectRatio: 16 / 9, child: NetImage(e.thumbnail)),
+                                  aspectRatio: 16 / 9,
+                                  child: Stack(fit: StackFit.expand, children: [
+                                    NetImage(e.thumbnail ?? m.background),
+                                    if (_progress[e.id]?.finished ?? false)
+                                      const Align(
+                                        alignment: Alignment.topLeft,
+                                        child: Padding(
+                                          padding: EdgeInsets.all(6),
+                                          child: Icon(Icons.check_circle, color: kAccent),
+                                        ),
+                                      ),
+                                    if (_progress[e.id] != null)
+                                      Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: LinearProgressIndicator(
+                                          value: _progress[e.id]!.fraction,
+                                          minHeight: 4,
+                                          color: kAccent,
+                                          backgroundColor: Colors.black54,
+                                        ),
+                                      ),
+                                  ]),
+                                ),
                               ),
                               const SizedBox(width: 16),
                               Expanded(
@@ -215,10 +305,13 @@ class _DetailsPageState extends State<DetailsPage> {
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w600, fontSize: 16)),
                                     if (e.overview != null)
-                                      Text(e.overview!,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(color: Colors.white60)),
+                                      FutureBuilder<String>(
+                                        future: Translate.instance.toArabic(e.overview),
+                                        builder: (_, t) => Text(t.data ?? e.overview!,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(color: Colors.white60, height: 1.4)),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -228,12 +321,35 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                       ),
                   ],
+                  if (m.genres.isNotEmpty) _MoreLikeThis(type: widget.type, genre: m.genres.first, exclude: m.id),
                 ],
               ),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+class _MoreLikeThis extends StatelessWidget {
+  final String type, genre, exclude;
+  const _MoreLikeThis({required this.type, required this.genre, required this.exclude});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<(Addon, CatalogDef)>>(
+      future: Stremio.instance.homeCatalogs(),
+      builder: (context, snap) {
+        final main = (snap.data ?? const []).where((r) => r.$2.type == type).firstOrNull;
+        if (main == null) return const SizedBox.shrink();
+        return CatalogRow(
+          addon: main.$1,
+          catalog: main.$2,
+          genre: genre,
+          title: 'أعمال مشابهة',
+        );
+      },
     );
   }
 }

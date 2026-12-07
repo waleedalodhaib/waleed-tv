@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/ratings.dart';
 
@@ -69,10 +70,14 @@ class TvFocusable extends StatefulWidget {
   final double focusScale;
   final ValueChanged<bool>? onFocus;
 
+  /// Hold OK on the remote (or long-press on touch) for the options menu.
+  final VoidCallback? onLongPress;
+
   const TvFocusable({
     super.key,
     required this.child,
     required this.onTap,
+    this.onLongPress,
     this.autofocus = false,
     this.radius = const BorderRadius.all(Radius.circular(14)),
     this.focusScale = 1.08,
@@ -85,6 +90,32 @@ class TvFocusable extends StatefulWidget {
 
 class _TvFocusableState extends State<TvFocusable> {
   bool _focused = false;
+  int _okRepeats = 0;
+  bool _longFired = false;
+
+  static bool _isOk(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.select ||
+      k == LogicalKeyboardKey.enter ||
+      k == LogicalKeyboardKey.numpadEnter ||
+      k == LogicalKeyboardKey.gameButtonA;
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (widget.onLongPress == null || !_isOk(e.logicalKey)) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) {
+      _okRepeats = 0;
+      _longFired = false;
+    } else if (e is KeyRepeatEvent) {
+      _okRepeats++;
+      if (_okRepeats >= 6 && !_longFired) {
+        _longFired = true;
+        HapticFeedback.mediumImpact();
+        widget.onLongPress!();
+      }
+    } else if (e is KeyUpEvent) {
+      if (!_longFired) widget.onTap();
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -103,10 +134,15 @@ class _TvFocusableState extends State<TvFocusable> {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _onKey,
+            child: InkWell(
             autofocus: widget.autofocus,
             borderRadius: widget.radius,
             onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
             onFocusChange: (f) {
               setState(() => _focused = f);
               widget.onFocus?.call(f);
@@ -120,6 +156,7 @@ class _TvFocusableState extends State<TvFocusable> {
               }
             },
             child: ClipRRect(borderRadius: widget.radius, child: widget.child),
+          ),
           ),
         ),
       ),
@@ -242,8 +279,10 @@ class PosterCard extends StatelessWidget {
   final String? id;
   final String? imdbRating;
   final String? backdrop;
+  final VoidCallback? onLongPress;
 
   const PosterCard({
+    this.onLongPress,
     super.key,
     required this.poster,
     required this.title,
@@ -266,6 +305,7 @@ class PosterCard extends StatelessWidget {
           TvFocusable(
             autofocus: autofocus,
             onTap: onTap,
+            onLongPress: onLongPress,
             onFocus: (f) {
               if (f && backdrop != null) ambientBackdrop.value = backdrop;
             },
@@ -332,9 +372,11 @@ class LandscapeCard extends StatelessWidget {
   final double? progress;
   final VoidCallback onTap;
   final bool autofocus;
+  final VoidCallback? onLongPress;
 
   const LandscapeCard({
     super.key,
+    this.onLongPress,
     required this.image,
     required this.title,
     required this.onTap,
@@ -351,6 +393,7 @@ class LandscapeCard extends StatelessWidget {
         autofocus: autofocus,
         focusScale: 1.06,
         onTap: onTap,
+        onLongPress: onLongPress,
         onFocus: (f) {
           if (f && image != null) ambientBackdrop.value = image;
         },

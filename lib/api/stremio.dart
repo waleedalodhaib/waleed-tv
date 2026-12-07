@@ -54,8 +54,12 @@ class Stremio {
     return list;
   }
 
-  Future<List<MetaItem>> catalog(Addon a, CatalogDef c, {String? search}) async {
-    final extra = search == null ? '' : '/search=${_enc(search)}';
+  Future<List<MetaItem>> catalog(Addon a, CatalogDef c, {String? search, String? genre}) async {
+    final extra = search != null
+        ? '/search=${_enc(search)}'
+        : genre != null
+            ? '/genre=${_enc(genre)}'
+            : '';
     final j = await _get('${a.base}/catalog/${c.type}/${_enc(c.id)}$extra.json');
     final metas = (j?['metas'] as List?) ?? const [];
     return metas

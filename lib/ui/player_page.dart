@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../api/models.dart';
 import '../api/subtitles.dart';
+import '../api/subdl.dart';
 import '../data/progress_store.dart';
 import '../data/settings_store.dart';
 import 'playback.dart';
@@ -79,6 +80,8 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _goingNext = false;
 
   List<SubtitleItem> _extSubs = const [];
+  List<SubdlItem> _subdl = const [];
+  double _subDelay = 0;
   String _subLabel = 'بدون';
   String _audioLabel = '—';
 
@@ -201,10 +204,54 @@ class _PlayerPageState extends State<PlayerPage> {
 
   // ---------- subtitles ----------
 
+  (int?, int?) get _se {
+    final p = widget.videoId.split(':');
+    return p.length >= 3 ? (int.tryParse(p[1]), int.tryParse(p[2])) : (null, null);
+  }
+
+  Future<void> _useSubdl(SubdlItem s) async {
+    final (season, episode) = _se;
+    final text = await Subdl.fetchText(s, season: season, episode: episode);
+    if (text == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('ما قدرت أحمّل هذي الترجمة')));
+      }
+      return;
+    }
+    await _player.setSubtitleTrack(SubtitleTrack.data(text, title: s.label, language: s.lang));
+    if (mounted) setState(() => _subLabel = s.label.replaceFirst('SubDL · ', ''));
+  }
+
+  Future<void> _setSubDelay(double v) async {
+    _subDelay = v;
+    await _mpv(_player, {'sub-delay': v.toStringAsFixed(2)});
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickSubDelay() async {
+    String fmt(double v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} ث';
+    await _sheet('مزامنة الترجمة (الحالي: ${fmt(_subDelay)})', [
+      (Icons.fast_rewind, 'الترجمة متأخرة: قدّمها 0.5 ث', () => _setSubDelay(_subDelay - 0.5)),
+      (Icons.fast_forward, 'الترجمة سابقة: أخّرها 0.5 ث', () => _setSubDelay(_subDelay + 0.5)),
+      (Icons.fast_rewind, 'قدّمها 2 ث', () => _setSubDelay(_subDelay - 2)),
+      (Icons.fast_forward, 'أخّرها 2 ث', () => _setSubDelay(_subDelay + 2)),
+      (Icons.restart_alt, 'رجّعها مثل ما كانت', () => _setSubDelay(0)),
+    ]);
+  }
+
   Future<void> _loadSubtitles() async {
-    final list = await Subtitles.find(widget.type, widget.videoId);
+    final results = await Future.wait([
+      Subtitles.find(widget.type, widget.videoId),
+      Subdl.find(widget.type, widget.videoId),
+    ]);
+    final list = results[0] as List<SubtitleItem>;
+    final subdl = results[1] as List<SubdlItem>;
     if (!mounted) return;
-    setState(() => _extSubs = list);
+    setState(() {
+      _extSubs = list;
+      _subdl = subdl;
+    });
     await Future.delayed(const Duration(seconds: 2));
     final embeddedAr = _player.state.tracks.subtitle
         .where((t) => (t.language ?? '').toLowerCase().startsWith('ar'))
@@ -212,6 +259,11 @@ class _PlayerPageState extends State<PlayerPage> {
     if (embeddedAr != null) {
       await _player.setSubtitleTrack(embeddedAr);
       if (mounted) setState(() => _subLabel = 'العربية (من الملف)');
+      return;
+    }
+    final sdAr = subdl.where((s) => s.lang == 'ara').firstOrNull;
+    if (sdAr != null) {
+      await _useSubdl(sdAr);
       return;
     }
     final ar = list.where((s) => s.lang == 'ara').firstOrNull;
@@ -244,7 +296,10 @@ class _PlayerPageState extends State<PlayerPage> {
             setState(() => _subLabel = '${t.title ?? t.language ?? t.id}');
           }
         ),
-      for (final s in _extSubs) (Icons.closed_caption, s.label, () => _useExternal(s)),
+      for (final s in _subdl) (Icons.closed_caption, s.label, () => _useSubdl(s)),
+      for (final s in _extSubs)
+        (Icons.closed_caption, 'OpenSubtitles · ${s.label}', () => _useExternal(s)),
+      (Icons.sync, 'مزامنة الترجمة (تقديم/تأخير)', _pickSubDelay),
     ]);
   }
 
@@ -272,8 +327,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   leading: Icon(items[i].$1, color: kAccent),
                   title: Text(items[i].$2),
                   onTap: () {
-                    items[i].$3();
                     Navigator.pop(ctx);
+                    items[i].$3();
                   },
                 ),
             ],
@@ -281,6 +336,8 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       ),
     );
+    await Future.delayed(const Duration(milliseconds: 50));
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _focus.requestFocus();
     _show(_Zone.buttons);
   }

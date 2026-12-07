@@ -4,19 +4,28 @@ class CatalogDef {
   final String name;
   final bool searchable;
   final bool needsExtra;
+  final List<String> genres;
 
-  CatalogDef(this.type, this.id, this.name, this.searchable, this.needsExtra);
+  CatalogDef(this.type, this.id, this.name, this.searchable, this.needsExtra,
+      [this.genres = const []]);
 
   factory CatalogDef.fromJson(Map<String, dynamic> j) {
     final extra = (j['extra'] as List?) ?? const [];
     final required = (j['extraRequired'] as List?) ?? const [];
     var searchable = false;
     var needsExtra = required.isNotEmpty;
+    var genres = <String>[];
     for (final e in extra) {
       if (e is Map) {
         if (e['name'] == 'search') searchable = true;
         if (e['isRequired'] == true) needsExtra = true;
+        if (e['name'] == 'genre' && e['options'] is List) {
+          genres = (e['options'] as List).map((x) => '$x').toList();
+        }
       }
+    }
+    if (genres.isEmpty && j['genres'] is List) {
+      genres = (j['genres'] as List).map((x) => '$x').toList();
     }
     if (required.contains('search')) searchable = true;
     return CatalogDef(
@@ -25,6 +34,7 @@ class CatalogDef {
       j['name']?.toString() ?? '',
       searchable,
       needsExtra,
+      genres,
     );
   }
 }

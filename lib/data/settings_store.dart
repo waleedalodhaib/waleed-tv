@@ -67,4 +67,25 @@ class SettingsStore {
       await p.setString(_mdblist, v.trim());
     }
   }
+
+  static const _subdl = 'subdl_api_key';
+  Future<String?> subdlKey() async {
+    final k = (await SharedPreferences.getInstance()).getString(_subdl)?.trim();
+    return (k == null || k.isEmpty) ? null : k;
+  }
+
+  Future<void> setSubdlKey(String? v) async {
+    final p = await SharedPreferences.getInstance();
+    if (v == null || v.trim().isEmpty) {
+      await p.remove(_subdl);
+    } else {
+      await p.setString(_subdl, v.trim());
+    }
+  }
+
+  static const _arabicDesc = 'pref_arabic_desc';
+  Future<bool> arabicDescriptions() async =>
+      (await SharedPreferences.getInstance()).getBool(_arabicDesc) ?? true;
+  Future<void> setArabicDescriptions(bool v) async =>
+      (await SharedPreferences.getInstance()).setBool(_arabicDesc, v);
 }

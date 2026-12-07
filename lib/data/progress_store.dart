@@ -91,4 +91,42 @@ class ProgressStore {
     final seen = <String>{};
     return all.where((p) => seen.add(p.metaId)).take(20).toList();
   }
+
+  Future<Map<String, Progress>> all() => _load();
+
+  /// Removes every saved position for a title (hides it from "continue").
+  Future<void> removeTitle(String metaId) async {
+    final all = await _load();
+    all.removeWhere((_, p) => p.metaId == metaId);
+    await _save(all);
+  }
+
+  Future<void> markWatched({
+    required String videoId,
+    required String metaId,
+    required String type,
+    required String name,
+    String? poster,
+    String? background,
+    String? episodeLabel,
+  }) async {
+    await put(Progress(
+      videoId: videoId,
+      metaId: metaId,
+      type: type,
+      name: name,
+      poster: poster,
+      background: background,
+      episodeLabel: episodeLabel,
+      positionMs: 1,
+      durationMs: 1,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+  }
+
+  Future<void> markUnwatched(String videoId) async {
+    final all = await _load();
+    all.remove(videoId);
+    await _save(all);
+  }
 }
