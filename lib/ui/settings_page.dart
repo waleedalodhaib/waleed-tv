@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api/torbox.dart';
 import '../data/settings_store.dart';
 import '../data/updater.dart';
+import 'tv_pointer.dart';
 import 'widgets.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -15,6 +16,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final _ctrl = TextEditingController();
   bool? _keyOk;
+  Map? _account;
   bool _busy = false;
   String? _updateText;
   int? _progress;
@@ -22,11 +24,17 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    SettingsStore.instance.torboxKey().then((k) {
+    SettingsStore.instance.torboxKey().then((k) async {
+      if (!mounted) return;
+      setState(() => _ctrl.text = k ?? '');
+      if (k == null) return;
+      setState(() => _busy = true);
+      final acc = await TorBox.instance.account(k);
       if (!mounted) return;
       setState(() {
-        _ctrl.text = k ?? '';
-        _keyOk = k == null ? null : true;
+        _busy = false;
+        _account = acc;
+        _keyOk = acc != null;
       });
     });
   }
@@ -39,14 +47,18 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
     setState(() => _busy = true);
-    final ok = await TorBox.instance.validate(key);
-    if (ok) await SettingsStore.instance.setTorboxKey(key);
+    final acc = await TorBox.instance.account(key);
+    if (acc != null) await SettingsStore.instance.setTorboxKey(key);
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _keyOk = ok;
+      _account = acc;
+      _keyOk = acc != null;
       _ctrl.text = key;
     });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(acc != null ? 'انحفظ المفتاح ✓' : 'المفتاح ما اشتغل، وما انحفظ'),
+    ));
   }
 
   Future<void> _paste() async {
@@ -110,6 +122,20 @@ class _SettingsPageState extends State<SettingsPage> {
                           color: _keyOk! ? Colors.greenAccent : Colors.redAccent),
             ),
           ),
+          if (_keyOk == true)
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.green.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'المفتاح محفوظ ويشتغل ✓'
+                '${_account?['email'] != null ? '\nالحساب: ${_account!['email']}' : ''}',
+                style: const TextStyle(height: 1.5),
+              ),
+            ),
           if (_keyOk == false)
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -120,6 +146,23 @@ class _SettingsPageState extends State<SettingsPage> {
             _Btn('حفظ', Icons.save, () => _saveKey()),
             _Btn('لصق من الحافظة', Icons.content_paste, _paste),
           ]),
+          const Divider(height: 56),
+          const Text('المؤشر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text(
+            'الأسهم تحرك المؤشر، وزر الوسط يضغط، والوصول لطرف الشاشة يمرّر الصفحة. زر القائمة في الريموت يشغّله ويطفيه.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: TvPointer.instance.enabled,
+            builder: (_, on, __) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('استخدم المؤشر'),
+              value: on,
+              activeColor: kAccent,
+              onChanged: (v) => TvPointer.instance.setEnabled(v),
+            ),
+          ),
           const Divider(height: 56),
           const Text('التحديثات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),

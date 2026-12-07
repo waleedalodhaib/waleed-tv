@@ -66,13 +66,12 @@ class StreamsPage extends StatelessWidget {
                       SizedBox(height: 14),
                       Text('أدوّر على روابط…'),
                     ])
-                  : FutureBuilder<bool>(
-                      future: TorBox.instance.hasKey(),
-                      builder: (_, k) => Text(
-                        k.data == false
-                            ? 'أضف مفتاح TorBox من الإعدادات عشان تطلع الروابط'
-                            : 'ما لقيت روابط جاهزة',
+                  : Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                        TorBox.instance.lastMessage ?? 'ما لقيت روابط جاهزة',
                         textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 17, height: 1.5),
                       ),
                     ),
             );

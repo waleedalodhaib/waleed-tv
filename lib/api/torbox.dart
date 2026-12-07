@@ -23,45 +23,71 @@ class TorBox {
 
   Future<bool> hasKey() async => (await SettingsStore.instance.torboxKey()) != null;
 
-  /// Checks a key by reading the account profile.
-  Future<bool> validate(String key) async {
+  /// Why the last search returned nothing (shown on the links screen).
+  String? lastMessage;
+
+  /// Reads the account. Returns null if the key is rejected / unreachable.
+  Future<Map?> account(String key) async {
     try {
       final r = await _client
           .get(Uri.parse('$_api/user/me'), headers: _auth(key))
           .timeout(const Duration(seconds: 15));
-      if (r.statusCode != 200) return false;
       final j = jsonDecode(utf8.decode(r.bodyBytes));
-      return j is Map && j['success'] == true;
+      if (j is Map && j['success'] == true && j['data'] is Map) return j['data'] as Map;
+      return null;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
+  Future<bool> validate(String key) async => (await account(key)) != null;
+
   /// videoId is "tt123" for a movie or "tt123:1:2" for an episode.
   Future<List<StreamItem>> streams(String videoId) async {
+    lastMessage = null;
     final key = await SettingsStore.instance.torboxKey();
-    if (key == null) return const [];
+    if (key == null) {
+      lastMessage = 'ما فيه مفتاح TorBox محفوظ. روح للإعدادات وأضفه.';
+      return const [];
+    }
     final parts = videoId.split(':');
     final id = parts.first;
-    if (!id.startsWith('tt')) return const [];
+    if (!id.startsWith('tt')) {
+      lastMessage = 'هذا العنوان ما له رقم IMDb، فما أقدر أدوّر له في TorBox.';
+      return const [];
+    }
     final season = parts.length >= 3 ? int.tryParse(parts[1]) : null;
     final episode = parts.length >= 3 ? int.tryParse(parts[2]) : null;
 
     final q = <String, String>{
       'check_cache': 'true',
-      'cached_only': 'true',
       'metadata': 'false',
       if (season != null) 'season': '$season',
       if (episode != null) 'episode': '$episode',
     };
-    final uri = Uri.parse('$_search/torrents/imdb:$id').replace(queryParameters: q);
+    final uri = Uri.parse('$_search/torrents/imdb_id:$id').replace(queryParameters: q);
     List torrents;
     try {
-      final r = await _client.get(uri, headers: _auth(key)).timeout(const Duration(seconds: 30));
-      if (r.statusCode != 200) return const [];
+      final r = await _client
+          .get(uri, headers: {..._auth(key), 'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 30));
       final j = jsonDecode(utf8.decode(r.bodyBytes));
-      torrents = ((j is Map ? j['data'] : null) is Map ? j['data']['torrents'] : null) as List? ?? [];
-    } catch (_) {
+      if (r.statusCode == 401 || r.statusCode == 403) {
+        lastMessage = 'TorBox رفض المفتاح (${r.statusCode}). تأكد من المفتاح والاشتراك.';
+        return const [];
+      }
+      if (j is Map && j['success'] == false) {
+        lastMessage = 'TorBox: ${j['detail'] ?? j['error'] ?? j['message'] ?? r.statusCode}';
+        return const [];
+      }
+      final data = j is Map ? j['data'] : null;
+      torrents = (data is Map ? data['torrents'] : null) as List? ?? [];
+    } catch (e) {
+      lastMessage = 'ما قدرت أوصل لـ TorBox: $e';
+      return const [];
+    }
+    if (torrents.isEmpty) {
+      lastMessage = 'TorBox ما لقى أي تورنت لهذا العنوان.';
       return const [];
     }
 
@@ -83,6 +109,10 @@ class TorBox {
         audio: '${parsed['audio'] ?? ''}',
         size: (t['size'] is num) ? (t['size'] as num).toInt() : int.tryParse('${t['size']}') ?? 0,
       ));
+    }
+    if (results.isEmpty) {
+      lastMessage = 'TorBox لقى ${torrents.length} تورنت، بس ولا واحد منها جاهز للتشغيل الفوري.';
+      return const [];
     }
     results.sort((a, b) {
       final r = b.resRank.compareTo(a.resRank);

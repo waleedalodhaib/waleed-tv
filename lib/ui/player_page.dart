@@ -6,7 +6,9 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../api/models.dart';
+import '../api/subtitles.dart';
 import '../data/progress_store.dart';
+import 'tv_pointer.dart';
 import 'widgets.dart';
 
 class PlayerPage extends StatefulWidget {
@@ -46,11 +48,14 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _resumed = false;
   bool _overlay = true;
   Duration _resumeAt = Duration.zero;
+  List<SubtitleItem> _subs2 = const [];
+  String _subLabel = 'بدون';
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    TvPointer.instance.suspend();
     _start();
   }
 
@@ -68,6 +73,75 @@ class _PlayerPageState extends State<PlayerPage> {
     await _player.open(Media(widget.url, httpHeaders: widget.stream.headers));
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _bumpOverlay();
+    _loadSubtitles();
+  }
+
+  Future<void> _loadSubtitles() async {
+    final list = await Subtitles.find(widget.type, widget.videoId);
+    if (!mounted) return;
+    setState(() => _subs2 = list);
+    // Arabic on by default, unless the file already has an Arabic track.
+    await Future.delayed(const Duration(seconds: 2));
+    final embeddedAr = _player.state.tracks.subtitle
+        .any((t) => (t.language ?? '').toLowerCase().startsWith('ar'));
+    if (embeddedAr) {
+      final t = _player.state.tracks.subtitle
+          .firstWhere((t) => (t.language ?? '').toLowerCase().startsWith('ar'));
+      await _player.setSubtitleTrack(t);
+      if (mounted) setState(() => _subLabel = 'العربية (من الملف)');
+      return;
+    }
+    final ar = list.where((s) => s.lang == 'ara').firstOrNull;
+    if (ar != null) await _useExternal(ar);
+  }
+
+  Future<void> _useExternal(SubtitleItem s) async {
+    await _player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label, language: s.lang));
+    if (mounted) setState(() => _subLabel = s.label);
+  }
+
+  Future<void> _pickSubtitle() async {
+    final embedded = _player.state.tracks.subtitle
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList();
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1A1512),
+      builder: (ctx) => ListView(
+        children: [
+          ListTile(
+            autofocus: true,
+            leading: const Icon(Icons.subtitles_off),
+            title: const Text('بدون ترجمة'),
+            onTap: () {
+              _player.setSubtitleTrack(SubtitleTrack.no());
+              setState(() => _subLabel = 'بدون');
+              Navigator.pop(ctx);
+            },
+          ),
+          for (final t in embedded)
+            ListTile(
+              leading: const Icon(Icons.subtitles),
+              title: Text('${t.title ?? t.language ?? t.id} (من الملف)'),
+              onTap: () {
+                _player.setSubtitleTrack(t);
+                setState(() => _subLabel = '${t.title ?? t.language ?? t.id}');
+                Navigator.pop(ctx);
+              },
+            ),
+          for (final s in _subs2)
+            ListTile(
+              leading: const Icon(Icons.closed_caption),
+              title: Text(s.label),
+              onTap: () {
+                _useExternal(s);
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
+      ),
+    );
+    _focus.requestFocus();
   }
 
   Future<void> _save() async {
@@ -126,7 +200,11 @@ class _PlayerPageState extends State<PlayerPage> {
       _seekBy(-10);
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
+    if (k == LogicalKeyboardKey.arrowDown && e is KeyDownEvent) {
+      _pickSubtitle();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
       _bumpOverlay();
       return KeyEventResult.handled;
     }
@@ -150,6 +228,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _player.dispose();
     _focus.dispose();
+    TvPointer.instance.resume();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -277,6 +356,12 @@ class _PlayerPageState extends State<PlayerPage> {
                         iconSize: 30,
                         icon: const Icon(Icons.forward_10),
                         onPressed: () => _seekBy(10),
+                      ),
+                      const SizedBox(width: 12),
+                      TextButton.icon(
+                        onPressed: _pickSubtitle,
+                        icon: const Icon(Icons.closed_caption, color: kAccent),
+                        label: Text(_subLabel, style: const TextStyle(color: Colors.white)),
                       ),
                       const Spacer(),
                       Text(_fmt(dur)),

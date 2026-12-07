@@ -4,10 +4,12 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'ui/home_page.dart';
+import 'ui/tv_pointer.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  await TvPointer.instance.load();
   runApp(const WaleedTvApp());
 }
 
@@ -47,6 +49,7 @@ class WaleedTvApp extends StatelessWidget {
         ),
         focusColor: accent.withValues(alpha: 0.25),
       ),
+      builder: (context, child) => TvPointerOverlay(child: child ?? const SizedBox()),
       home: const HomePage(),
     );
   }
