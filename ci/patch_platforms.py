@@ -67,3 +67,21 @@ if podfile.exists():
     pf = re.sub(r"^#?\s*platform :ios, '[^']*'", "platform :ios, '15.0'", pf, flags=re.M)
     podfile.write_text(pf)
     print("Podfile patched")
+
+# Core library desugaring (needed by the in-app updater plugin)
+kts = root / "android/app/build.gradle.kts"
+groovy = root / "android/app/build.gradle"
+if kts.exists():
+    g = kts.read_text()
+    if "isCoreLibraryDesugaringEnabled" not in g:
+        g = g.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+        g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+    kts.write_text(g)
+    print("build.gradle.kts patched")
+elif groovy.exists():
+    g = groovy.read_text()
+    if "coreLibraryDesugaringEnabled" not in g:
+        g = g.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+        g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+    groovy.write_text(g)
+    print("build.gradle patched")
