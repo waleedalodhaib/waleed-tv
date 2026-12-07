@@ -180,9 +180,11 @@ class StreamItem {
 
   /// 4 = 4K, 3 = 1080p, 2 = 720p, 1 = 480p, 0 = unknown.
   final int rank;
+  final int sizeBytes;
 
   StreamItem({
     this.rank = 0,
+    this.sizeBytes = 0,
     required this.addonName,
     required this.name,
     required this.title,
