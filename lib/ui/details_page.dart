@@ -34,7 +34,7 @@ class _DetailsPageState extends State<DetailsPage> {
     final watched = _progress[e.id]?.finished ?? false;
     await showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xF2151219),
+      backgroundColor: const Color(0xF2111827),
       constraints: const BoxConstraints(maxWidth: 520),
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -139,7 +139,7 @@ class _DetailsPageState extends State<DetailsPage> {
                 child: SizedBox(
                   height: MediaQuery.of(context).size.height * 0.85,
                   width: double.infinity,
-                  child: NetImage(m.background ?? m.poster, alignment: Alignment.topCenter),
+                  child: NetImage(m.background ?? m.poster, alignment: Alignment.topCenter, cacheWidth: 1280),
                 ),
               ),
               const DecoratedBox(
@@ -147,7 +147,7 @@ class _DetailsPageState extends State<DetailsPage> {
                   gradient: LinearGradient(
                     begin: Alignment.centerRight,
                     end: Alignment.centerLeft,
-                    colors: [Color(0xF00B0A0F), Color(0x800B0A0F), Colors.transparent],
+                    colors: [Color(0xF0080B12), Color(0x80080B12), Colors.transparent],
                     stops: [0, 0.5, 0.85],
                   ),
                 ),
@@ -157,7 +157,7 @@ class _DetailsPageState extends State<DetailsPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xCC0B0A0F), kBg],
+                    colors: [Colors.transparent, Color(0xCC080B12), kBg],
                     stops: [0.0, 0.6, 0.85],
                   ),
                 ),
@@ -196,7 +196,7 @@ class _DetailsPageState extends State<DetailsPage> {
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 760),
                       child: FutureBuilder<String>(
-                        future: Translate.instance.toArabic(m.description),
+                        future: Translate.instance.describe(english: m.description, imdbId: m.id, type: widget.type),
                         builder: (_, t) => Text(t.data ?? m.description!,
                             maxLines: 5,
                             overflow: TextOverflow.ellipsis,
@@ -272,7 +272,7 @@ class _DetailsPageState extends State<DetailsPage> {
                                 child: AspectRatio(
                                   aspectRatio: 16 / 9,
                                   child: Stack(fit: StackFit.expand, children: [
-                                    NetImage(e.thumbnail ?? m.background),
+                                    NetImage(e.thumbnail ?? m.background, cacheWidth: 400),
                                     if (_progress[e.id]?.finished ?? false)
                                       const Align(
                                         alignment: Alignment.topLeft,
@@ -306,7 +306,12 @@ class _DetailsPageState extends State<DetailsPage> {
                                             fontWeight: FontWeight.w600, fontSize: 16)),
                                     if (e.overview != null)
                                       FutureBuilder<String>(
-                                        future: Translate.instance.toArabic(e.overview),
+                                        future: Translate.instance.describe(
+                                            english: e.overview,
+                                            imdbId: m.id,
+                                            type: widget.type,
+                                            season: e.season,
+                                            episode: e.episode),
                                         builder: (_, t) => Text(t.data ?? e.overview!,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,

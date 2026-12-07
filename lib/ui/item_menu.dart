@@ -93,7 +93,7 @@ Future<void> showItemMenu(BuildContext context, ItemRef it, {VoidCallback? onCha
 
   await showModalBottomSheet(
     context: context,
-    backgroundColor: const Color(0xF2151219),
+    backgroundColor: const Color(0xF2111827),
     constraints: const BoxConstraints(maxWidth: 560),
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (ctx) => SafeArea(

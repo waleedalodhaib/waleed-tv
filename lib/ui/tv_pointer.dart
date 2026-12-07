@@ -57,6 +57,7 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
   int _repeat = 0;
   bool _down = false;
   Timer? _hide;
+  Timer? _upTimer;
   Size _size = Size.zero;
 
   @override
@@ -71,6 +72,7 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _p.enabled.removeListener(_sync);
     _hide?.cancel();
+    _upTimer?.cancel();
     super.dispose();
   }
 
@@ -124,22 +126,30 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
 
     if (isOk) {
       final pos = _p.position.value;
-      if (e is KeyDownEvent && !_down) {
-        if (typing) focus?.unfocus();
-        _down = true;
-        _pointerId++;
-        GestureBinding.instance.handlePointerEvent(PointerDownEvent(
-          pointer: _pointerId,
-          position: pos,
-          kind: PointerDeviceKind.touch,
-        ));
+      if (e is KeyDownEvent) {
+        // A "down" right after an "up" = the button is still held (some remotes
+        // send down/up pairs while holding), so keep the touch pressed.
+        _upTimer?.cancel();
+        if (!_down) {
+          if (typing) focus?.unfocus();
+          _down = true;
+          _pointerId++;
+          GestureBinding.instance.handlePointerEvent(PointerDownEvent(
+            pointer: _pointerId,
+            position: pos,
+            kind: PointerDeviceKind.touch,
+          ));
+        }
       } else if (e is KeyUpEvent && _down) {
-        _down = false;
-        GestureBinding.instance.handlePointerEvent(PointerUpEvent(
-          pointer: _pointerId,
-          position: pos,
-          kind: PointerDeviceKind.touch,
-        ));
+        _upTimer?.cancel();
+        _upTimer = Timer(const Duration(milliseconds: 160), () {
+          _down = false;
+          GestureBinding.instance.handlePointerEvent(PointerUpEvent(
+            pointer: _pointerId,
+            position: _p.position.value,
+            kind: PointerDeviceKind.touch,
+          ));
+        });
       }
       _show();
       return true;
@@ -201,7 +211,7 @@ class _Cursor extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Transform.rotate(
         angle: -0.5,
-        child: const Icon(Icons.navigation, size: 34, color: Color(0xFFE8A33D), shadows: [
+        child: const Icon(Icons.navigation, size: 34, color: Color(0xFF38BDF8), shadows: [
           Shadow(color: Colors.black, blurRadius: 6),
         ]),
       );

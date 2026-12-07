@@ -25,6 +25,9 @@ class _SettingsPageState extends State<SettingsPage> {
   String _audio = 'eng';
   final _mdbCtrl = TextEditingController();
   final _subdlCtrl = TextEditingController();
+  final _tmdbCtrl = TextEditingController();
+  final _geminiCtrl = TextEditingController();
+  final _syncCtrl = TextEditingController();
   bool _arabic = true;
   int? _progress;
 
@@ -38,6 +41,9 @@ class _SettingsPageState extends State<SettingsPage> {
       final au = await SettingsStore.instance.audioLang();
       _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
       _subdlCtrl.text = await SettingsStore.instance.subdlKey() ?? '';
+      _tmdbCtrl.text = await SettingsStore.instance.tmdbKey() ?? '';
+      _geminiCtrl.text = await SettingsStore.instance.geminiKey() ?? '';
+      _syncCtrl.text = await SettingsStore.instance.subSyncLink() ?? '';
       final ar = await SettingsStore.instance.arabicDescriptions();
       if (mounted) setState(() => _arabic = ar);
       if (mounted) {
@@ -144,40 +150,23 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 14),
-          Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onKeyEvent: (node, e) {
-              if (e is KeyUpEvent) return KeyEventResult.ignored;
-              if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
-                FocusScope.of(context).nextFocus();
-                return KeyEventResult.handled;
-              }
-              if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-                FocusScope.of(context).previousFocus();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: TextField(
-            controller: _ctrl,
-            obscureText: _keyOk == true,
-            onSubmitted: _saveKey,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              hintText: 'الصق المفتاح هنا',
-              suffixIcon: _busy
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(
-                          width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : _keyOk == null
-                      ? null
-                      : Icon(_keyOk! ? Icons.check_circle : Icons.error,
-                          color: _keyOk! ? Colors.greenAccent : Colors.redAccent),
+          Row(children: [
+            Expanded(
+              child: TvTextField(
+                controller: _ctrl,
+                hint: 'اضغط هنا والصق المفتاح',
+                icon: Icons.key,
+                obscure: _keyOk == true,
+                onSubmitted: _saveKey,
+              ),
             ),
-          ),
-          ),
+            const SizedBox(width: 10),
+            if (_busy)
+              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+            else if (_keyOk != null)
+              Icon(_keyOk! ? Icons.check_circle : Icons.error,
+                  color: _keyOk! ? Colors.greenAccent : Colors.redAccent),
+          ]),
           if (_keyOk == true)
             Container(
               margin: const EdgeInsets.only(top: 10),
@@ -274,7 +263,25 @@ class _SettingsPageState extends State<SettingsPage> {
               SettingsStore.instance.setArabicDescriptions(v);
             },
           ),
-          const SizedBox(height: 6),
+          const Text(
+            'الوصف العربي الرسمي يجي من TMDB (مفتاح مجاني من themoviedb.org ← Settings ← API). '
+            'وإذا ما له وصف عربي، يترجمه الذكاء الاصطناعي Gemini بالمعنى مو حرفيًا (مفتاح مجاني من aistudio.google.com ← Get API key). '
+            'بدون المفتاحين يطلع الوصف بالإنجليزي.',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          _KeyField(
+            controller: _tmdbCtrl,
+            hint: 'مفتاح TMDB',
+            onSave: (v) => SettingsStore.instance.setTmdbKey(v),
+          ),
+          const SizedBox(height: 14),
+          _KeyField(
+            controller: _geminiCtrl,
+            hint: 'مفتاح Gemini',
+            onSave: (v) => SettingsStore.instance.setGeminiKey(v),
+          ),
+          const SizedBox(height: 20),
           const Text(
             'ترجمات SubDL: أضف مفتاحك المجاني من subdl.com (حسابك ← API). ترجمات OpenSubtitles تشتغل بدون مفتاح.',
             style: TextStyle(color: Colors.white70, height: 1.5),
@@ -285,6 +292,18 @@ class _SettingsPageState extends State<SettingsPage> {
             hint: 'مفتاح SubDL',
             onSave: (v) => SettingsStore.instance.setSubdlKey(v),
           ),
+          const SizedBox(height: 20),
+          const Text(
+            'Subtitle Sync: ترجمة مضبوطة على توقيت الملف اللي تشغله بالضبط، وتشتغل تلقائيًا مع كل حلقة. '
+            'الصق رابط إضافة Subtitle Sync حقك (من VortX في جوالك: أيقونة 🔗 جنبها).',
+            style: TextStyle(color: Colors.white70, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          _KeyField(
+            controller: _syncCtrl,
+            hint: 'رابط Subtitle Sync',
+            onSave: (v) => SettingsStore.instance.setSubSyncLink(v),
+          ),
           const Divider(height: 56),
           const Text('تقييم Rotten Tomatoes (اختياري)',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -294,45 +313,11 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(color: Colors.white70, height: 1.5),
           ),
           const SizedBox(height: 10),
-          Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onKeyEvent: (node, e) {
-              if (e is KeyUpEvent) return KeyEventResult.ignored;
-              if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
-                FocusScope.of(context).nextFocus();
-                return KeyEventResult.handled;
-              }
-              if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-                FocusScope.of(context).previousFocus();
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: TextField(
-              controller: _mdbCtrl,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: 'مفتاح MDBList',
-              ),
-              onSubmitted: (v) async {
-                await SettingsStore.instance.setMdblistKey(v);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('انحفظ ✓')));
-                }
-              },
-            ),
+          _KeyField(
+            controller: _mdbCtrl,
+            hint: 'مفتاح MDBList',
+            onSave: (v) => SettingsStore.instance.setMdblistKey(v),
           ),
-          const SizedBox(height: 10),
-          Wrap(children: [
-            _Btn('حفظ', Icons.save, () async {
-              await SettingsStore.instance.setMdblistKey(_mdbCtrl.text);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انحفظ ✓')));
-              }
-            }),
-          ]),
           const Divider(height: 56),
           const Text('المؤشر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
@@ -372,26 +357,11 @@ class _KeyField extends StatelessWidget {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: (node, e) {
-          if (e is KeyUpEvent) return KeyEventResult.ignored;
-          if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
-            FocusScope.of(context).nextFocus();
-            return KeyEventResult.handled;
-          }
-          if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-            FocusScope.of(context).previousFocus();
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
-        child: TextField(
-          controller: controller,
-          decoration: InputDecoration(border: const OutlineInputBorder(), hintText: hint),
-          onSubmitted: (_) => save(),
-        ),
+      TvTextField(
+        controller: controller,
+        hint: 'اضغط هنا وأدخل $hint',
+        icon: Icons.key,
+        onSubmitted: (_) => save(),
       ),
       const SizedBox(height: 10),
       Wrap(spacing: 12, children: [

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/models.dart';
 import '../api/stremio.dart';
@@ -232,6 +233,26 @@ class _Hero extends StatefulWidget {
 class _HeroState extends State<_Hero> {
   int _i = 0;
   Timer? _timer;
+  final _playNode = FocusNode();
+  final _navNode = FocusNode();
+
+  // Down from the top bar lands on the hero's main button (not the rows below);
+  // up from the hero buttons goes back to the top bar.
+  KeyEventResult _navKey(KeyEvent e) {
+    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowDown && widget.items.isNotEmpty) {
+      _playNode.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _heroKey(KeyEvent e) {
+    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowUp) {
+      _navNode.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   void initState() {
@@ -245,6 +266,8 @@ class _HeroState extends State<_Hero> {
   @override
   void dispose() {
     _timer?.cancel();
+    _playNode.dispose();
+    _navNode.dispose();
     super.dispose();
   }
 
@@ -261,7 +284,7 @@ class _HeroState extends State<_Hero> {
               ? const SizedBox.expand()
               : SizedBox.expand(
                   key: ValueKey(m.id),
-                  child: NetImage(m.background, alignment: Alignment.topCenter),
+                  child: NetImage(m.background, alignment: Alignment.topCenter, cacheWidth: 1280),
                 ),
         ),
         // Readability gradients.
@@ -270,7 +293,7 @@ class _HeroState extends State<_Hero> {
             gradient: LinearGradient(
               begin: Alignment.centerRight,
               end: Alignment.centerLeft,
-              colors: [Color(0xF20B0A0F), Color(0x660B0A0F), Colors.transparent],
+              colors: [Color(0xF2080B12), Color(0x66080B12), Colors.transparent],
               stops: [0, 0.45, 0.8],
             ),
           ),
@@ -280,7 +303,7 @@ class _HeroState extends State<_Hero> {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x990B0A0F), Colors.transparent, Colors.transparent, kBg],
+              colors: [Color(0x99080B12), Colors.transparent, Colors.transparent, kBg],
               stops: [0, 0.2, 0.7, 1],
             ),
           ),
@@ -300,13 +323,19 @@ class _HeroState extends State<_Hero> {
                     style: TextStyle(
                         fontSize: 26, fontWeight: FontWeight.w900, color: kAccent, letterSpacing: -0.5)),
                 const SizedBox(width: 28),
-                _NavText('أفلام', () => widget.onPage(const BrowsePage(type: 'movie'))),
-                _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series'))),
-                _NavText('قائمتي', () => widget.onPage(const MyListPage())),
+                _NavText('أفلام', () => widget.onPage(const BrowsePage(type: 'movie')),
+                    focusNode: _navNode, onKey: _navKey),
+                _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series')),
+                    onKey: _navKey),
+                _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
                 const Spacer(),
-                _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch),
+                _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch, onKey: _navKey),
                 const SizedBox(width: 12),
-                _IconPill(icon: Icons.settings_outlined, label: 'الإعدادات', onTap: widget.onSettings),
+                _IconPill(
+                    icon: Icons.settings_outlined,
+                    label: 'الإعدادات',
+                    onTap: widget.onSettings,
+                    onKey: _navKey),
               ]),
             ),
           ),
@@ -328,7 +357,7 @@ class _HeroState extends State<_Hero> {
                     SizedBox(
                       height: 110,
                       width: 420,
-                      child: NetImage(m.logo, fit: BoxFit.contain, alignment: Alignment.centerRight),
+                      child: NetImage(m.logo, fit: BoxFit.contain, alignment: Alignment.centerRight, cacheWidth: 600),
                     )
                   else
                     Text(m.name,
@@ -347,7 +376,7 @@ class _HeroState extends State<_Hero> {
                   ]),
                   const SizedBox(height: 12),
                   FutureBuilder<String>(
-                    future: Translate.instance.toArabic(m.description),
+                    future: Translate.instance.describe(english: m.description, imdbId: m.id, type: m.type),
                     builder: (_, t) => Text(t.data ?? m.description ?? '',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
@@ -357,6 +386,8 @@ class _HeroState extends State<_Hero> {
                   Wrap(spacing: 14, runSpacing: 12, children: [
                     PillButton(
                       autofocus: widget.autofocus,
+                      focusNode: _playNode,
+                      onKey: _heroKey,
                       primary: true,
                       icon: Icons.play_arrow_rounded,
                       label: 'شاهد الآن',
@@ -365,6 +396,7 @@ class _HeroState extends State<_Hero> {
                           : widget.onDetails(m),
                     ),
                     PillButton(
+                      onKey: _heroKey,
                       icon: Icons.info_outline,
                       label: 'التفاصيل',
                       onTap: () => widget.onDetails(m),
@@ -397,10 +429,12 @@ class _IconPill extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _IconPill({required this.icon, required this.label, required this.onTap});
+  final KeyEventResult Function(KeyEvent e)? onKey;
+  const _IconPill({required this.icon, required this.label, required this.onTap, this.onKey});
 
   @override
   Widget build(BuildContext context) => TvFocusable(
+        onKey: onKey,
         radius: const BorderRadius.all(Radius.circular(30)),
         focusScale: 1.06,
         onTap: onTap,
@@ -420,12 +454,16 @@ class _IconPill extends StatelessWidget {
 class _NavText extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
-  const _NavText(this.label, this.onTap);
+  final FocusNode? focusNode;
+  final KeyEventResult Function(KeyEvent e)? onKey;
+  const _NavText(this.label, this.onTap, {this.focusNode, this.onKey});
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: TvFocusable(
+          focusNode: focusNode,
+          onKey: onKey,
           radius: const BorderRadius.all(Radius.circular(24)),
           focusScale: 1.06,
           onTap: onTap,

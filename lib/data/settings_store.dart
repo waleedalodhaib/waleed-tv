@@ -88,4 +88,26 @@ class SettingsStore {
       (await SharedPreferences.getInstance()).getBool(_arabicDesc) ?? true;
   Future<void> setArabicDescriptions(bool v) async =>
       (await SharedPreferences.getInstance()).setBool(_arabicDesc, v);
+
+  Future<String?> _str(String k) async {
+    final v = (await SharedPreferences.getInstance()).getString(k)?.trim();
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
+  Future<void> _setStr(String k, String? v) async {
+    final p = await SharedPreferences.getInstance();
+    if (v == null || v.trim().isEmpty) {
+      await p.remove(k);
+    } else {
+      await p.setString(k, v.trim());
+    }
+  }
+
+  Future<String?> tmdbKey() => _str('tmdb_api_key');
+  Future<void> setTmdbKey(String? v) => _setStr('tmdb_api_key', v);
+  Future<String?> geminiKey() => _str('gemini_api_key');
+  Future<void> setGeminiKey(String? v) => _setStr('gemini_api_key', v);
+
+  Future<String?> subSyncLink() => _str('subsync_link');
+  Future<void> setSubSyncLink(String? v) => _setStr('subsync_link', v);
 }

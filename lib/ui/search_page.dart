@@ -30,16 +30,12 @@ class _SearchPageState extends State<SearchPage> {
         children: [
           Padding(
             padding: const EdgeInsets.all(24),
-            child: TextField(
+            child: TvTextField(
               controller: _ctrl,
               autofocus: true,
-              textInputAction: TextInputAction.search,
+              icon: Icons.search,
+              hint: 'اضغط هنا واكتب اسم فيلم أو مسلسل',
               onSubmitted: (_) => _run(),
-              decoration: const InputDecoration(
-                hintText: 'اكتب اسم فيلم أو مسلسل',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-              ),
             ),
           ),
           Expanded(

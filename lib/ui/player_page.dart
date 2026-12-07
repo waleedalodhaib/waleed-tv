@@ -241,17 +241,26 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _loadSubtitles() async {
+    final filename = widget.stream.title.split('\n').first.trim();
     final results = await Future.wait([
       Subtitles.find(widget.type, widget.videoId),
-      Subdl.find(widget.type, widget.videoId),
+      Subdl.find(widget.type, widget.videoId, filename: filename),
+      SubtitleSync.find(widget.type, widget.videoId, filename, widget.stream.sizeBytes),
     ]);
     final list = results[0] as List<SubtitleItem>;
     final subdl = results[1] as List<SubdlItem>;
+    final synced = results[2] as List<SubtitleItem>;
     if (!mounted) return;
     setState(() {
-      _extSubs = list;
+      _extSubs = [...synced, ...list];
       _subdl = subdl;
     });
+    // 1) Subtitle Sync (timed to this exact file) turns on by itself.
+    final syncedAr = synced.where((s) => s.lang == 'ara').firstOrNull;
+    if (syncedAr != null) {
+      await _useExternal(syncedAr);
+      return;
+    }
     await Future.delayed(const Duration(seconds: 2));
     final embeddedAr = _player.state.tracks.subtitle
         .where((t) => (t.language ?? '').toLowerCase().startsWith('ar'))
@@ -298,7 +307,11 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       for (final s in _subdl) (Icons.closed_caption, s.label, () => _useSubdl(s)),
       for (final s in _extSubs)
-        (Icons.closed_caption, 'OpenSubtitles · ${s.label}', () => _useExternal(s)),
+        (
+          s.label.startsWith('Subtitle Sync') ? Icons.verified : Icons.closed_caption,
+          s.label.startsWith('Subtitle Sync') ? s.label : 'OpenSubtitles · ${s.label}',
+          () => _useExternal(s)
+        ),
       (Icons.sync, 'مزامنة الترجمة (تقديم/تأخير)', _pickSubDelay),
     ]);
   }
@@ -308,7 +321,7 @@ class _PlayerPageState extends State<PlayerPage> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xF21A1512),
+      backgroundColor: const Color(0xF2111827),
       constraints: const BoxConstraints(maxWidth: 640),
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(

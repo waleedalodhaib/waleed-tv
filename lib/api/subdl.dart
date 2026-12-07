@@ -17,7 +17,28 @@ class Subdl {
   static const _api = 'https://api.subdl.com/api/v1/subtitles';
   static const _dl = 'https://dl.subdl.com';
 
-  static Future<List<SubdlItem>> find(String type, String videoId) async {
+  /// Words shared between the subtitle's release name and the playing file
+  /// (group, source, resolution): a closer match is usually in sync.
+  static int matchScore(String release, String? file) {
+    if (file == null || file.isEmpty) return 0;
+    Set<String> words(String s) => s
+        .toLowerCase()
+        .split(RegExp(r'[^a-z0-9]+'))
+        .where((w) => w.length > 1)
+        .toSet();
+    final a = words(release), b = words(file);
+    var score = a.intersection(b).length;
+    for (final key in const ['web-dl', 'webrip', 'bluray', 'hdtv', 'amzn', 'nf', 'dsnp', 'hmax']) {
+      final k = key.replaceAll('-', '');
+      if (release.toLowerCase().replaceAll('-', '').contains(k) &&
+          file.toLowerCase().replaceAll('-', '').contains(k)) {
+        score += 3;
+      }
+    }
+    return score;
+  }
+
+  static Future<List<SubdlItem>> find(String type, String videoId, {String? filename}) async {
     final key = await SettingsStore.instance.subdlKey();
     if (key == null) return const [];
     final parts = videoId.split(':');
@@ -47,7 +68,11 @@ class Subdl {
         out.add(SubdlItem('SubDL · ${ar ? 'العربية' : 'English'} · $name', ar ? 'ara' : 'eng',
             url.startsWith('http') ? url : '$_dl$url'));
       }
-      out.sort((a, b) => (a.lang == 'ara' ? 0 : 1).compareTo(b.lang == 'ara' ? 0 : 1));
+      out.sort((a, b) {
+        final l = (a.lang == 'ara' ? 0 : 1).compareTo(b.lang == 'ara' ? 0 : 1);
+        if (l != 0) return l;
+        return matchScore(b.label, filename).compareTo(matchScore(a.label, filename));
+      });
       return out;
     } catch (_) {
       return const [];

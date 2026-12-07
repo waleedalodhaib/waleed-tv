@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 
 import '../api/ratings.dart';
 
-const kAccent = Color(0xFFE8A33D);
-const kBg = Color(0xFF0B0A0F);
-const kSurface = Color(0xFF17151D);
+const kAccent = Color(0xFF38BDF8); // sky blue
+const kBg = Color(0xFF080B12);
+const kSurface = Color(0xFF121826);
 
 /// Shared "ambient" backdrop: the art of whatever is focused, blurred and
 /// faded behind the whole screen (like Apple TV / Google TV).
@@ -20,29 +20,24 @@ class AmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Kept deliberately light for TV boxes: one gradient + the focused title's
+    // art at low opacity (no blur, which is expensive).
     return Stack(fit: StackFit.expand, children: [
       const DecoratedBox(
         decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(-0.6, -0.8),
-            radius: 1.4,
-            colors: [Color(0xFF2A1C14), kBg],
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [Color(0xFF0E1A2B), kBg],
           ),
         ),
       ),
-      ValueListenableBuilder<String?>(
-        valueListenable: ambientBackdrop,
-        builder: (_, url, __) => AnimatedSwitcher(
-          duration: const Duration(milliseconds: 700),
-          child: url == null
+      RepaintBoundary(
+        child: ValueListenableBuilder<String?>(
+          valueListenable: ambientBackdrop,
+          builder: (_, url, __) => url == null
               ? const SizedBox.expand()
-              : SizedBox.expand(
-                  key: ValueKey(url),
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-                    child: Opacity(opacity: 0.32, child: NetImage(url)),
-                  ),
-                ),
+              : Opacity(opacity: 0.18, child: NetImage(url, cacheWidth: 640)),
         ),
       ),
       const DecoratedBox(
@@ -50,8 +45,7 @@ class AmbientBackground extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x330B0A0F), Color(0xCC0B0A0F), kBg],
-            stops: [0, 0.55, 1],
+            colors: [Color(0x33080B12), Color(0xE6080B12)],
           ),
         ),
       ),
@@ -60,8 +54,8 @@ class AmbientBackground extends StatelessWidget {
   }
 }
 
-/// A focusable, clickable tile that grows and gets a gold ring + glow when
-/// the TV remote focuses it, and scrolls itself into view.
+/// A focusable, clickable tile. Focused: slightly bigger with an accent ring.
+/// Press = open; press-and-hold (remote OK or touch) = options menu.
 class TvFocusable extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
@@ -69,9 +63,9 @@ class TvFocusable extends StatefulWidget {
   final BorderRadius radius;
   final double focusScale;
   final ValueChanged<bool>? onFocus;
-
-  /// Hold OK on the remote (or long-press on touch) for the options menu.
   final VoidCallback? onLongPress;
+  final FocusNode? focusNode;
+  final KeyEventResult Function(KeyEvent e)? onKey;
 
   const TvFocusable({
     super.key,
@@ -79,9 +73,11 @@ class TvFocusable extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.autofocus = false,
-    this.radius = const BorderRadius.all(Radius.circular(14)),
-    this.focusScale = 1.08,
+    this.radius = const BorderRadius.all(Radius.circular(12)),
+    this.focusScale = 1.06,
     this.onFocus,
+    this.focusNode,
+    this.onKey,
   });
 
   @override
@@ -90,8 +86,9 @@ class TvFocusable extends StatefulWidget {
 
 class _TvFocusableState extends State<TvFocusable> {
   bool _focused = false;
-  int _okRepeats = 0;
+  bool _holding = false;
   bool _longFired = false;
+  Timer? _holdTimer, _releaseTimer;
 
   static bool _isOk(LogicalKeyboardKey k) =>
       k == LogicalKeyboardKey.select ||
@@ -99,20 +96,40 @@ class _TvFocusableState extends State<TvFocusable> {
       k == LogicalKeyboardKey.numpadEnter ||
       k == LogicalKeyboardKey.gameButtonA;
 
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    _releaseTimer?.cancel();
+    super.dispose();
+  }
+
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    final custom = widget.onKey?.call(e);
+    if (custom == KeyEventResult.handled) return custom!;
     if (widget.onLongPress == null || !_isOk(e.logicalKey)) return KeyEventResult.ignored;
     if (e is KeyDownEvent) {
-      _okRepeats = 0;
-      _longFired = false;
-    } else if (e is KeyRepeatEvent) {
-      _okRepeats++;
-      if (_okRepeats >= 6 && !_longFired) {
-        _longFired = true;
-        HapticFeedback.mediumImpact();
-        widget.onLongPress!();
+      // Some remotes send down/up pairs while held: a new "down" right after
+      // an "up" means the button is still held.
+      _releaseTimer?.cancel();
+      if (!_holding) {
+        _holding = true;
+        _longFired = false;
+        _holdTimer?.cancel();
+        _holdTimer = Timer(const Duration(milliseconds: 550), () {
+          if (_holding && !_longFired) {
+            _longFired = true;
+            HapticFeedback.mediumImpact();
+            widget.onLongPress!();
+          }
+        });
       }
     } else if (e is KeyUpEvent) {
-      if (!_longFired) widget.onTap();
+      _releaseTimer?.cancel();
+      _releaseTimer = Timer(const Duration(milliseconds: 160), () {
+        _holding = false;
+        _holdTimer?.cancel();
+        if (!_longFired) widget.onTap();
+      });
     }
     return KeyEventResult.handled;
   }
@@ -121,16 +138,11 @@ class _TvFocusableState extends State<TvFocusable> {
   Widget build(BuildContext context) {
     return AnimatedScale(
       scale: _focused ? widget.focusScale : 1,
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOutCubic,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+      duration: const Duration(milliseconds: 120),
+      child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: widget.radius,
           border: Border.all(color: _focused ? kAccent : Colors.transparent, width: 3),
-          boxShadow: _focused
-              ? [BoxShadow(color: kAccent.withValues(alpha: 0.45), blurRadius: 26, spreadRadius: 1)]
-              : const [BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4))],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -139,24 +151,21 @@ class _TvFocusableState extends State<TvFocusable> {
             skipTraversal: true,
             onKeyEvent: _onKey,
             child: InkWell(
-            autofocus: widget.autofocus,
-            borderRadius: widget.radius,
-            onTap: widget.onTap,
-            onLongPress: widget.onLongPress,
-            onFocusChange: (f) {
-              setState(() => _focused = f);
-              widget.onFocus?.call(f);
-              if (f) {
-                Scrollable.ensureVisible(
-                  context,
-                  alignment: 0.5,
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                );
-              }
-            },
-            child: ClipRRect(borderRadius: widget.radius, child: widget.child),
-          ),
+              focusNode: widget.focusNode,
+              autofocus: widget.autofocus,
+              borderRadius: widget.radius,
+              onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
+              onFocusChange: (f) {
+                setState(() => _focused = f);
+                widget.onFocus?.call(f);
+                if (f) {
+                  Scrollable.ensureVisible(context,
+                      alignment: 0.5, duration: const Duration(milliseconds: 150));
+                }
+              },
+              child: ClipRRect(borderRadius: widget.radius, child: widget.child),
+            ),
           ),
         ),
       ),
@@ -168,21 +177,24 @@ class NetImage extends StatelessWidget {
   final String? url;
   final BoxFit fit;
   final Alignment alignment;
-  const NetImage(this.url, {super.key, this.fit = BoxFit.cover, this.alignment = Alignment.center});
+
+  /// Decode at this width (pixels) to save memory and CPU on TV boxes.
+  final int? cacheWidth;
+  const NetImage(this.url,
+      {super.key, this.fit = BoxFit.cover, this.alignment = Alignment.center, this.cacheWidth});
 
   @override
   Widget build(BuildContext context) {
     final placeholder = Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xFF221D26), Color(0xFF16131A)]),
-      ),
+      color: const Color(0xFF151C2A),
     );
     if (url == null || url!.isEmpty) return placeholder;
     return CachedNetworkImage(
       imageUrl: url!,
       fit: fit,
       alignment: alignment,
-      fadeInDuration: const Duration(milliseconds: 250),
+      fadeInDuration: const Duration(milliseconds: 150),
+      memCacheWidth: cacheWidth,
       placeholder: (_, __) => placeholder,
       errorWidget: (_, __, ___) => placeholder,
     );
@@ -314,7 +326,7 @@ class PosterCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  NetImage(poster),
+                  NetImage(poster, cacheWidth: 330),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -400,7 +412,7 @@ class LandscapeCard extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: Stack(fit: StackFit.expand, children: [
-            NetImage(image),
+            NetImage(image, cacheWidth: 640),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -478,8 +490,12 @@ class PillButton extends StatelessWidget {
   final VoidCallback onTap;
   final bool primary;
   final bool autofocus;
+  final FocusNode? focusNode;
+  final KeyEventResult Function(KeyEvent e)? onKey;
   const PillButton({
     super.key,
+    this.focusNode,
+    this.onKey,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -490,6 +506,8 @@ class PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TvFocusable(
         autofocus: autofocus,
+        focusNode: focusNode,
+        onKey: onKey,
         radius: const BorderRadius.all(Radius.circular(30)),
         focusScale: 1.06,
         onTap: onTap,
@@ -507,4 +525,93 @@ class PillButton extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// A text box that does NOT pop up the keyboard when the remote just passes
+/// over it. Pressing it opens an editor with the keyboard.
+class TvTextField extends StatefulWidget {
+  final TextEditingController controller;
+  final String hint;
+  final bool obscure;
+  final IconData icon;
+  final ValueChanged<String>? onSubmitted;
+  final bool autofocus;
+
+  const TvTextField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.obscure = false,
+    this.icon = Icons.edit,
+    this.onSubmitted,
+    this.autofocus = false,
+  });
+
+  @override
+  State<TvTextField> createState() => _TvTextFieldState();
+}
+
+class _TvTextFieldState extends State<TvTextField> {
+  Future<void> _edit() async {
+    final temp = TextEditingController(text: widget.controller.text);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kSurface,
+        content: SizedBox(
+          width: 560,
+          child: TextField(
+            controller: temp,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(hintText: widget.hint, border: const OutlineInputBorder()),
+            onSubmitted: (v) => Navigator.pop(ctx, v),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('تم')),
+        ],
+      ),
+    );
+    if (result == null) return;
+    widget.controller.text = result.trim();
+    setState(() {});
+    widget.onSubmitted?.call(result.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.controller.text;
+    final shown = t.isEmpty
+        ? widget.hint
+        : widget.obscure
+            ? '•' * (t.length.clamp(6, 24))
+            : t;
+    return TvFocusable(
+      autofocus: widget.autofocus,
+      focusScale: 1.02,
+      radius: const BorderRadius.all(Radius.circular(10)),
+      onTap: _edit,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.06),
+          border: Border.all(color: Colors.white24),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(children: [
+          Icon(widget.icon, color: Colors.white54, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(shown,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: t.isEmpty ? Colors.white38 : Colors.white, fontSize: 16)),
+          ),
+        ]),
+      ),
+    );
+  }
 }
