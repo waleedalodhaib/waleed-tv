@@ -69,10 +69,13 @@ jobs:
             --ks signing/release.jks --ks-pass env:KS_PASS --key-pass env:KS_PASS \
             --ks-key-alias waleedtv \
             --out WaleedTV.apk build/app/outputs/flutter-apk/app-release.apk
-      - uses: actions/upload-artifact@v4
+      - name: Publish the TV app right away
+        uses: softprops/action-gh-release@v2
         with:
-          name: WaleedTV-android
-          path: WaleedTV.apk
+          tag_name: build-${{ github.run_number }}
+          name: Waleed TV build ${{ github.run_number }}
+          make_latest: 'true'
+          files: WaleedTV.apk
 
   ios:
     if: github.event_name != 'schedule'
@@ -95,24 +98,9 @@ jobs:
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr WaleedTV.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WaleedTV-ios
-          path: WaleedTV.ipa
-
-  release:
-    needs: [android, ios]
-    if: ${{ always() && github.event_name != 'schedule' && needs.android.result == 'success' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
+      - name: Add the iPhone app to the same release
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Waleed TV build ${{ github.run_number }}
-          fail_on_unmatched_files: false
-          files: |
-            WaleedTV.apk
-            WaleedTV.ipa
+          files: WaleedTV.ipa
