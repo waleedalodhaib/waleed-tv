@@ -29,6 +29,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoplay = true;
   bool _autoNext = true;
   bool _heroTrailers = true;
+  double _audioDelay = 0;
   double _subSize = 44;
   int _subColor = 0xFFFFFFFF;
   bool _subBg = false;
@@ -69,6 +70,8 @@ class _SettingsPageState extends State<SettingsPage> {
       final a = await SettingsStore.instance.autoplay();
       final n = await SettingsStore.instance.autoNext();
       final ht = await SettingsStore.instance.heroTrailers();
+      final ad = await SettingsStore.instance.audioDelay();
+      if (mounted) setState(() => _audioDelay = ad);
       final ss = await SettingsStore.instance.subSize();
       final sc = await SettingsStore.instance.subColor();
       final sb = await SettingsStore.instance.subBackground();
@@ -440,6 +443,24 @@ class _SettingsPageState extends State<SettingsPage> {
                       SettingsStore.instance.setAutoplay(v);
                     },
                   ),
+                  _hint('تقديم الصوت (لسماعات البلوتوث والساوندبار). يتحفظ لهذا الجهاز.'),
+                  _Pills<double>(
+                    value: _audioDelay,
+                    options: const [
+                      (0.0, 'بدون'),
+                      (-0.1, '100 ms'),
+                      (-0.15, '150 ms'),
+                      (-0.2, '200 ms'),
+                      (-0.25, '250 ms'),
+                      (-0.3, '300 ms'),
+                      (-0.4, '400 ms'),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _audioDelay = v);
+                      SettingsStore.instance.setAudioDelay(v);
+                    },
+                  ),
+                  const SizedBox(height: 16),
                   _Toggle(
                     title: 'إعلان متحرك في الواجهة',
                     subtitle: 'يشتغل بدون صوت لما تقف على البانر',

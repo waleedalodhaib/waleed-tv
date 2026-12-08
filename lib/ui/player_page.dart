@@ -68,11 +68,10 @@ class _PlayerPageState extends State<PlayerPage> {
   );
   late final VideoController _video = VideoController(
     _player,
-    configuration: Platform.isAndroid && widget.stream.rank >= 4
-        // 4K: draw straight on the hardware surface (smoothest on TV boxes).
+    configuration: Platform.isAndroid
+        // Decode and draw straight on the hardware surface: smooth on TV boxes.
+        // (Lip-sync is corrected with the per-device sound delay below.)
         ? const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec')
-        // Up to 1080p: hardware decoding, but mpv paces the frames itself so the
-        // picture stays locked to the sound (accurate lip-sync).
         : const VideoControllerConfiguration(enableHardwareAcceleration: true),
   );
 
@@ -385,6 +384,9 @@ class _PlayerPageState extends State<PlayerPage> {
     _audioDelay = await SettingsStore.instance.audioDelay();
     String fmt(double v) => '${v > 0 ? '+' : ''}${(v * 1000).round()} ms';
     await _sheet('مزامنة الصوت مع الصورة (الحالي: ${fmt(_audioDelay)})', [
+      (Icons.bluetooth_audio_rounded, 'سماعة بلوتوث: قدّم الصوت 150 ms', () => _setAudioDelay(-0.15)),
+      (Icons.bluetooth_audio_rounded, 'سماعة بلوتوث: قدّم الصوت 250 ms', () => _setAudioDelay(-0.25)),
+      (Icons.bluetooth_audio_rounded, 'سماعة بلوتوث: قدّم الصوت 350 ms', () => _setAudioDelay(-0.35)),
       (Icons.fast_rewind, 'الصوت متأخر: قدّمه 50 ms', () => _setAudioDelay(_audioDelay - 0.05)),
       (Icons.fast_forward, 'الصوت سابق: أخّره 50 ms', () => _setAudioDelay(_audioDelay + 0.05)),
       (Icons.fast_rewind, 'قدّمه 200 ms', () => _setAudioDelay(_audioDelay - 0.2)),
