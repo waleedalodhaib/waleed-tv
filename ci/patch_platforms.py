@@ -163,3 +163,37 @@ if "EnableImpeller" not in m:
         '        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />\n    </application>', 1)
     manifest.write_text(m)
 print("renderer flag set")
+
+# ---------- Android: keep classes the code shrinker must not strip ----------
+# WorkManager (pulled in by the downloads library) builds its Room database by
+# reflection; without these rules the app crashes on launch.
+rules = root / "android/app/proguard-rules.pro"
+keep = """
+-keep class androidx.work.** { *; }
+-keep class androidx.room.** { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class * extends androidx.work.ListenableWorker { *; }
+-keep class com.bbflight.background_downloader.** { *; }
+"""
+old = rules.read_text() if rules.exists() else ""
+if "androidx.work" not in old:
+    rules.write_text(old + keep)
+for g in [root / "android/app/build.gradle.kts", root / "android/app/build.gradle"]:
+    if not g.exists():
+        continue
+    t = g.read_text()
+    if "proguard-rules.pro" not in t:
+        if g.suffix == ".kts":
+            t = t.replace(
+                'buildTypes {\n        release {',
+                'buildTypes {\n        release {\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+                1,
+            )
+        else:
+            t = t.replace(
+                "buildTypes {\n        release {",
+                "buildTypes {\n        release {\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
+                1,
+            )
+        g.write_text(t)
+print("proguard keep rules added")
