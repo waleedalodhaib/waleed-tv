@@ -64,14 +64,6 @@ class _DetailsPageState extends State<DetailsPage> {
       ],
     );
   }
-              _loadProgress();
-            },
-          ),
-          const SizedBox(height: 8),
-        ]),
-      ),
-    );
-  }
 
   @override
   void initState() {
