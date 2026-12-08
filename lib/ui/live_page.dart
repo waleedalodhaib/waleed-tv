@@ -67,7 +67,7 @@ class _LivePageState extends State<LivePage> {
               groups.putIfAbsent(c.group, () => []).add(c);
             }
             var first = true;
-            return ListView(padding: const EdgeInsets.fromLTRB(40, 30, 40, 60), children: [
+            return ListView(padding: EdgeInsets.fromLTRB(sideMargin(context), 30, sideMargin(context), 60), children: [
               const Row(children: [
                 BackArrow(),
                 Text('قنوات مباشرة', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),

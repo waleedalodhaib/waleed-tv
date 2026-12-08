@@ -56,8 +56,12 @@ class AmbientBackground extends StatelessWidget {
 /// Horizontal content inset: 40 plus whatever the screen edge needs.
 EdgeInsets rowPadding(BuildContext context, double vertical) {
   final vp = MediaQuery.viewPaddingOf(context);
-  return EdgeInsets.fromLTRB(40 + vp.left, vertical, 40 + vp.right, vertical);
+  final m = sideMargin(context);
+  return EdgeInsets.fromLTRB(m + vp.left, vertical, m + vp.right, vertical);
 }
+
+/// Page side margin: wide on TV, slim on phones so content uses the width.
+double sideMargin(BuildContext context) => MediaQuery.sizeOf(context).width < 700 ? 16 : 40;
 
 /// After a press-and-hold opens a menu, the remote keeps sending OK while the
 /// button is still held. Without this, that OK would instantly press the first

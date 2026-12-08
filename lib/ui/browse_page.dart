@@ -85,7 +85,7 @@ class _MyListPageState extends State<MyListPage> {
                   ),
                 ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(40, 10, 40, 60),
+                padding: EdgeInsets.fromLTRB(sideMargin(context), 10, sideMargin(context), 60),
                 sliver: SliverGrid(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 176,
@@ -132,7 +132,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(40, 24, 40, 4),
+          padding: EdgeInsets.fromLTRB(sideMargin(context), 24, sideMargin(context), 4),
           child: Row(children: [
             const BackArrow(),
             Text(title, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
@@ -180,7 +180,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   ),
                 ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(40, 10, 40, 60),
+                padding: EdgeInsets.fromLTRB(sideMargin(context), 10, sideMargin(context), 60),
                 sliver: SliverGrid(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 176,

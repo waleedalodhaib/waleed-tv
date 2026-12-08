@@ -174,9 +174,9 @@ class _DetailsPageState extends State<DetailsPage> {
               ),
               ListView(
                 padding: EdgeInsets.fromLTRB(
-                  48 + MediaQuery.viewPaddingOf(context).left,
-                  70 + MediaQuery.viewPaddingOf(context).top,
-                  48 + MediaQuery.viewPaddingOf(context).right,
+                  (MediaQuery.sizeOf(context).width < 700 ? 16 : 48) + MediaQuery.viewPaddingOf(context).left,
+                  (MediaQuery.sizeOf(context).width < 700 ? 64 : 70) + MediaQuery.viewPaddingOf(context).top,
+                  (MediaQuery.sizeOf(context).width < 700 ? 16 : 48) + MediaQuery.viewPaddingOf(context).right,
                   48 + MediaQuery.viewPaddingOf(context).bottom,
                 ),
                 children: [
@@ -184,14 +184,18 @@ class _DetailsPageState extends State<DetailsPage> {
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: SizedBox(
-                          height: 120,
-                          width: 460,
+                          height: MediaQuery.sizeOf(context).width < 700 ? 90 : 120,
+                          width: MediaQuery.sizeOf(context).width < 700
+                              ? MediaQuery.sizeOf(context).width * 0.7
+                              : 460,
                           child: NetImage(m.logo,
                               fit: BoxFit.contain, alignment: AlignmentDirectional.centerStart.resolve(TextDirection.rtl))),
                     )
                   else
                     Text(m.name,
-                        style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w900)),
+                        style: TextStyle(
+                            fontSize: MediaQuery.sizeOf(context).width < 700 ? 30 : 42,
+                            fontWeight: FontWeight.w900)),
                   const SizedBox(height: 10),
                   Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Directionality(
@@ -302,7 +306,7 @@ class _DetailsPageState extends State<DetailsPage> {
                             color: Colors.white.withValues(alpha: 0.05),
                             child: Row(children: [
                               SizedBox(
-                                width: 220,
+                                width: MediaQuery.sizeOf(context).width < 700 ? 140 : 220,
                                 child: AspectRatio(
                                   aspectRatio: 16 / 9,
                                   child: Stack(fit: StackFit.expand, children: [

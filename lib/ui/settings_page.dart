@@ -216,7 +216,7 @@ class _SettingsPageState extends State<SettingsPage> {
       backgroundColor: kBg,
       body: AmbientBackground(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(40, 26, 40, 0),
+          padding: EdgeInsets.fromLTRB(sideMargin(context), 26, sideMargin(context), 0),
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
