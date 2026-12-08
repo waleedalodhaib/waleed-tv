@@ -17,6 +17,7 @@ import '../data/progress_store.dart';
 import '../data/settings_store.dart';
 import 'playback.dart';
 import '../data/smart_store.dart';
+import '../data/sync_service.dart';
 import '../api/aniskip.dart';
 import '../api/tmdb.dart';
 import 'tv_pointer.dart';
@@ -147,6 +148,8 @@ class _PlayerPageState extends State<PlayerPage> {
       'network-timeout': '30',
       'hr-seek': 'no', // keyframe seeks: much faster on streamed files
       'vd-lavc-threads': '0',
+      'video-sync': 'audio', // keep picture locked to the sound
+      'audio-delay': (await SettingsStore.instance.audioDelay()).toStringAsFixed(3),
     });
     final saved = await ProgressStore.instance.get(widget.videoId);
     if (saved != null && !saved.finished && saved.positionMs > 30000) {
@@ -359,6 +362,28 @@ class _PlayerPageState extends State<PlayerPage> {
     if (remember) SmartStore.instance.setSeries(widget.meta.id, 'subDelay', v == 0 ? null : v);
     await _mpv(_player, {'sub-delay': v.toStringAsFixed(2)});
     if (mounted) setState(() {});
+  }
+
+  // Sound ahead/behind the picture: fix once, remembered for this device
+  // (TVs and sound bars each add their own delay).
+  double _audioDelay = 0;
+  Future<void> _setAudioDelay(double v) async {
+    _audioDelay = double.parse(v.toStringAsFixed(3));
+    await _mpv(_player, {'audio-delay': _audioDelay.toStringAsFixed(3)});
+    await SettingsStore.instance.setAudioDelay(_audioDelay);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickAudioDelay() async {
+    _audioDelay = await SettingsStore.instance.audioDelay();
+    String fmt(double v) => '${v > 0 ? '+' : ''}${(v * 1000).round()} ms';
+    await _sheet('مزامنة الصوت مع الصورة (الحالي: ${fmt(_audioDelay)})', [
+      (Icons.fast_rewind, 'الصوت متأخر: قدّمه 50 ms', () => _setAudioDelay(_audioDelay - 0.05)),
+      (Icons.fast_forward, 'الصوت سابق: أخّره 50 ms', () => _setAudioDelay(_audioDelay + 0.05)),
+      (Icons.fast_rewind, 'قدّمه 200 ms', () => _setAudioDelay(_audioDelay - 0.2)),
+      (Icons.fast_forward, 'أخّره 200 ms', () => _setAudioDelay(_audioDelay + 0.2)),
+      (Icons.restart_alt, 'رجّعه مثل ما كان', () => _setAudioDelay(0)),
+    ]);
   }
 
   Future<void> _pickSubDelay() async {
@@ -681,6 +706,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _Btn('fwd', Icons.forward_10, 'تقديم', () => _seekBy(10)),
         _Btn('sub', Icons.closed_caption, 'الترجمة: $_subLabel', _pickSubtitle),
         _Btn('aud', Icons.record_voice_over, 'الصوت: $_audioLabel', _pickAudio),
+        _Btn('avsync', Icons.av_timer_rounded, 'مزامنة الصوت', _pickAudioDelay),
         if (_skipAvailable) _Btn('skip', Icons.fast_forward, 'تخطي المقدمة', _skipIntro),
         if (_next != null) _Btn('next', Icons.skip_next, 'الحلقة التالية', _playNext),
       ];
@@ -898,6 +924,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     Screensaver.release();
     _save();
+    Future.delayed(const Duration(seconds: 2), SyncService.instance.syncNow);
     SmartStore.instance.report(widget.stream.title,
         stalls: _stalls, minutes: _watch.elapsed.inSeconds / 60);
     for (final t in [_saveTimer, _hideTimer, _commitTimer, _previewTimer]) {

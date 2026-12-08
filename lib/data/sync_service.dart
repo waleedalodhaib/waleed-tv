@@ -134,7 +134,7 @@ class SyncService {
 
   void pushSoon() {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 4), syncNow);
+    _debounce = Timer(const Duration(seconds: 45), syncNow);
   }
 
   void start() {

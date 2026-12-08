@@ -62,23 +62,37 @@ class SubAlign {
   }
 
   /// Best (scale, offset). Null when the two don't match well enough.
+  /// Fast: votes on the gap between every nearby pair of lines (a histogram),
+  /// instead of trying every possible delay.
   static (double, double)? find(List<double> sub, List<double> ref) {
     if (sub.length < 20 || ref.length < 20) return null;
     var best = (1.0, 0.0, -1);
-    for (final scale in const [1.0, 25 / 23.976, 23.976 / 25, 24 / 23.976, 23.976 / 24, 25 / 24, 24 / 25]) {
-      for (var o = -120.0; o <= 120.0; o += 0.25) {
-        final s = _score(sub, ref, scale, o, 0.5);
-        if (s > best.$3) best = (scale, o, s);
+    for (final scale in const [1.0, 25 / 23.976, 23.976 / 25, 24 / 23.976, 23.976 / 24]) {
+      final votes = <int, int>{};
+      var j0 = 0;
+      for (final t0 in sub) {
+        final t = t0 * scale;
+        while (j0 < ref.length && ref[j0] < t - 120) {
+          j0++;
+        }
+        for (var j = j0; j < ref.length && ref[j] <= t + 120; j++) {
+          final bin = ((ref[j] - t) * 4).round(); // 0.25 s bins
+          votes[bin] = (votes[bin] ?? 0) + 1;
+        }
+      }
+      for (final e in votes.entries) {
+        if (e.value > best.$3) best = (scale, e.key / 4, e.value);
       }
     }
-    // Fine-tune around the best.
-    var fine = best;
-    for (var o = best.$2 - 0.3; o <= best.$2 + 0.3; o += 0.05) {
+    // Confirm and fine-tune around the winner.
+    var fine = (best.$1, best.$2, _score(sub, ref, best.$1, best.$2, 0.25));
+    for (var o = best.$2 - 0.4; o <= best.$2 + 0.4; o += 0.05) {
       final s = _score(sub, ref, best.$1, o, 0.25);
-      if (s > fine.$3 || fine == best) fine = (best.$1, o, s);
+      if (s > fine.$3) fine = (best.$1, o, s);
     }
+    final matched = _score(sub, ref, fine.$1, fine.$2, 0.5);
     final need = (sub.length < ref.length ? sub.length : ref.length) * 0.3;
-    if (best.$3 < need) return null;
+    if (matched < need) return null;
     return (fine.$1, fine.$2);
   }
 

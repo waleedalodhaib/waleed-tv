@@ -741,16 +741,22 @@ class _PhoneTabBar extends StatelessWidget {
 
 
 /// Netflix-style personal rows: "because you watched", platforms, Arabic, Turkish.
-class _SmartRows extends StatelessWidget {
+class _SmartRows extends StatefulWidget {
   final Progress? lastWatched;
   const _SmartRows({this.lastWatched});
+  @override
+  State<_SmartRows> createState() => _SmartRowsState();
+}
+
+class _SmartRowsState extends State<_SmartRows> {
+  late final Future<bool> _hasKey = Tmdb.instance.hasKey();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
-        future: Tmdb.instance.hasKey(),
+        future: _hasKey,
         builder: (context, k) {
           if (k.data != true) return const SizedBox();
-          final p = lastWatched;
+          final p = widget.lastWatched;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (p != null && p.metaId.startsWith('tt'))
               FutureRow('لأنك شاهدت ${p.name}', p.type == 'movie' ? 'movie' : 'series',

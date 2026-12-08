@@ -20,9 +20,39 @@ class Tmdb {
 
   Future<bool> hasKey() async => (await SettingsStore.instance.tmdbKey()) != null;
 
+  int _running = 0;
+  final _waiting = <Completer<void>>[];
+
+  Future<void> _slot() async {
+    if (_running < 4) {
+      _running++;
+      return;
+    }
+    final c = Completer<void>();
+    _waiting.add(c);
+    await c.future;
+  }
+
+  void _release() {
+    if (_waiting.isNotEmpty) {
+      _waiting.removeAt(0).complete();
+    } else {
+      _running--;
+    }
+  }
+
   Future<Map?> get(String path, [Map<String, String> q = const {}, String lang = 'ar-SA']) async {
     final key = await SettingsStore.instance.tmdbKey();
     if (key == null) return null;
+    await _slot();
+    try {
+      return await _get(key, path, q, lang);
+    } finally {
+      _release();
+    }
+  }
+
+  Future<Map?> _get(String key, String path, Map<String, String> q, String lang) async {
     final bearer = key.length > 40;
     final uri = Uri.parse('https://api.themoviedb.org/3$path').replace(queryParameters: {
       'language': lang,
@@ -74,14 +104,15 @@ class Tmdb {
   }
 
   /// A TMDB list path ("/discover/tv", "/trending/movie/week", …) as app titles.
-  Future<List<MetaItem>> list(String kind, String path, [Map<String, String> q = const {}]) {
-    final key = '$path?${q.entries.map((e) => '${e.key}=${e.value}').join('&')}';
+  /// [pages]: 1 for a row (light), more for full pages.
+  Future<List<MetaItem>> list(String kind, String path, [Map<String, String> q = const {}, int pages = 1]) {
+    final key = '$path?${q.entries.map((e) => '${e.key}=${e.value}').join('&')}#$pages';
     return _listCache.putIfAbsent(key, () async {
-      final pages = await Future.wait([
-        for (final n in const ['1', '2', '3']) get(path, {...q, 'page': n}),
+      final pagesData = await Future.wait([
+        for (var n = 1; n <= pages; n++) get(path, {...q, 'page': '$n'}),
       ]);
       final raw = <Map>[
-        for (final p in pages) ...(((p?['results'] as List?) ?? const []).whereType<Map>()),
+        for (final p in pagesData) ...(((p?['results'] as List?) ?? const []).whereType<Map>()),
       ];
       final out = <MetaItem>[];
       // Resolve IMDb ids a few at a time.
@@ -128,7 +159,10 @@ class Tmdb {
   }
 
   /// The film series a movie belongs to (e.g. all Harry Potter films), in order.
-  Future<(String, List<MetaItem>)?> collection(String imdb) async {
+  Future<(String, List<MetaItem>)?> collection(String imdb) =>
+      _colMem.putIfAbsent(imdb, () => _collection(imdb));
+
+  Future<(String, List<MetaItem>)?> _collection(String imdb) async {
     final t = await _tmdbId(imdb, 'movie');
     if (t == null || t.$1 != 'movie') return null;
     final m = await get('/movie/${t.$2}');
@@ -193,8 +227,14 @@ class Tmdb {
     return list.map((e) => '${e['key']}').toList();
   }
 
+  final _castMem = <String, Future<List<(String, String, String?, int)>>>{};
+  final _colMem = <String, Future<(String, List<MetaItem>)?>>{};
+
   /// Cast for a title: (name, character, photo, tmdb person id).
-  Future<List<(String, String, String?, int)>> cast(String imdb, String type) async {
+  Future<List<(String, String, String?, int)>> cast(String imdb, String type) =>
+      _castMem.putIfAbsent(imdb, () => _cast(imdb, type));
+
+  Future<List<(String, String, String?, int)>> _cast(String imdb, String type) async {
     final f = await get('/find/$imdb', {'external_source': 'imdb_id'});
     final res = (f?[type == 'movie' ? 'movie_results' : 'tv_results'] as List?) ?? const [];
     if (res.isEmpty) return const [];

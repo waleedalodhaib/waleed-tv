@@ -27,7 +27,22 @@ class Stremio {
     }
   }
 
-  void resetAddons() => _addons = null;
+  void resetAddons() {
+    _addons = null;
+    _homeF = null;
+    _animeF = null;
+  }
+
+  // Same answer every time: screens that rebuild don't reload their rows.
+  Future<List<(Addon, CatalogDef)>>? _homeF, _animeF;
+  Future<List<(Addon, CatalogDef)>> homeCatalogs() => _homeF ??= _homeCatalogs().then((l) {
+        if (l.isEmpty) _homeF = null; // offline: try again next time
+        return l;
+      });
+  Future<List<(Addon, CatalogDef)>> animeCatalogs() => _animeF ??= _animeCatalogs().then((l) {
+        if (l.isEmpty) _animeF = null;
+        return l;
+      });
 
   Future<List<Addon>> addons() async {
     if (_addons != null) return _addons!;
@@ -43,7 +58,7 @@ class Stremio {
   String _enc(String s) => Uri.encodeComponent(s);
 
   /// Catalog rows for the home screen (catalogs that need no extra input).
-  Future<List<(Addon, CatalogDef)>> homeCatalogs() async {
+  Future<List<(Addon, CatalogDef)>> _homeCatalogs() async {
     final list = <(Addon, CatalogDef)>[];
     for (final a in await addons()) {
       if (a.base.contains('kitsu')) continue; // anime lives in the side menu
@@ -57,7 +72,7 @@ class Stremio {
   }
 
   /// Anime lists (trending, airing, popular, top rated) from Kitsu.
-  Future<List<(Addon, CatalogDef)>> animeCatalogs() async {
+  Future<List<(Addon, CatalogDef)>> _animeCatalogs() async {
     final list = <(Addon, CatalogDef)>[];
     for (final a in await addons()) {
       if (!a.base.contains('kitsu')) continue;

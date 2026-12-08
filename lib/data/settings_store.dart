@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Personal settings saved only on this device.
@@ -85,8 +87,14 @@ class SettingsStore {
   Future<bool> subBackground() async => (await SharedPreferences.getInstance()).getBool('sub_bg') ?? false;
   Future<void> setSubBackground(bool v) async => (await SharedPreferences.getInstance()).setBool('sub_bg', v);
 
+  /// Sound vs picture correction for this device (seconds, + = sound later).
+  Future<double> audioDelay() async =>
+      (await SharedPreferences.getInstance()).getDouble('audio_delay') ?? 0;
+  Future<void> setAudioDelay(double v) async =>
+      (await SharedPreferences.getInstance()).setDouble('audio_delay', v);
+
   Future<bool> heroTrailers() async =>
-      (await SharedPreferences.getInstance()).getBool('pref_hero_trailers') ?? true;
+      (await SharedPreferences.getInstance()).getBool('pref_hero_trailers') ?? !Platform.isIOS;
   Future<void> setHeroTrailers(bool v) async =>
       (await SharedPreferences.getInstance()).setBool('pref_hero_trailers', v);
 
