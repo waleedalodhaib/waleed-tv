@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'profiles.dart';
 import 'sync_service.dart';
+import '../api/trakt.dart';
 
 /// Watch progress saved on the device. (Cross-device sync comes in phase 3.)
 class Progress {
@@ -112,6 +113,8 @@ class ProgressStore {
 
   Future<void> put(Progress pr) async {
     final all = await _load();
+    final wasDone = all[pr.videoId]?.finished ?? false;
+    if (pr.finished && !wasDone) Trakt.instance.markWatched(pr.videoId, pr.type);
     all[pr.videoId] = pr;
     await _save(all);
   }

@@ -10,5 +10,9 @@ class AppConfig {
   static const String supabaseUrl = 'https://juffthhppswyxiyeafha.supabase.co';
   static const String supabaseKey = 'sb_publishable_tMKenBx6zOY2dnmB7XUYpA_1Ko2W9n_';
 
+  /// Trakt app (device sign-in). Empty = Trakt hidden.
+  static const String traktClientId = '';
+  static const String traktClientSecret = '';
+
   static List<String> get addonUrls => const [cinemeta, kitsu];
 }

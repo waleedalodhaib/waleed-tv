@@ -11,6 +11,7 @@ import 'tv_pointer.dart';
 import 'widgets.dart';
 import 'profiles_page.dart';
 import '../data/sync_service.dart';
+import '../api/trakt.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -150,6 +151,47 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _traktLogin(BuildContext context) async {
+    final start = await Trakt.instance.startDeviceLogin();
+    if (start == null || !context.mounted) return;
+    final (code, url, device, interval, expires) = start;
+    var open = true;
+    () async {
+      final end = DateTime.now().add(Duration(seconds: expires));
+      while (open && DateTime.now().isBefore(end)) {
+        await Future.delayed(Duration(seconds: interval));
+        if (!open) return;
+        final r = await Trakt.instance.pollDeviceLogin(device);
+        if (r != null) {
+          if (open && context.mounted) Navigator.of(context).pop();
+          return;
+        }
+      }
+    }();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: kSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('ربط Trakt'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('من جوالك افتح:\n$url\nواكتب الرمز:', textAlign: TextAlign.center,
+              style: const TextStyle(height: 1.6)),
+          const SizedBox(height: 14),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(code,
+                style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 6, color: kAccent)),
+          ),
+          const SizedBox(height: 14),
+          const LinearProgressIndicator(color: kAccent),
+        ]),
+        actions: [TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء'))],
+      ),
+    );
+    open = false;
+  }
+
   Widget _hint(String t) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Text(t, style: const TextStyle(color: Colors.white60, height: 1.55, fontSize: 14)),
@@ -271,6 +313,40 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ],
               ),
+              if (Trakt.instance.available)
+                _Section(
+                  icon: Icons.check_circle_rounded,
+                  title: 'Trakt',
+                  children: [
+                    ValueListenableBuilder<String?>(
+                      valueListenable: Trakt.instance.user,
+                      builder: (context, u, _) {
+                        if (u == null) {
+                          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            _hint('يسجّل اللي تخلص مشاهدته في Trakt، ويعطيك توصيات وقائمة مشاهدة وإحصائيات.'),
+                            Wrap(children: [_Btn('اربط Trakt', Icons.link_rounded, () => _traktLogin(context))]),
+                          ]);
+                        }
+                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          _Status(ok: true, text: 'مربوط بحساب $u'),
+                          FutureBuilder<(int, int, int)?>(
+                            future: Trakt.instance.stats(),
+                            builder: (_, st) {
+                              final v = st.data;
+                              if (v == null) return const SizedBox();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: _hint('شاهدت ${v.$1} فيلم و${v.$2} حلقة · ${(v.$3 / 60).round()} ساعة'),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(children: [_Btn('فك الربط', Icons.link_off_rounded, Trakt.instance.signOut)]),
+                        ]);
+                      },
+                    ),
+                  ],
+                ),
               _Section(
                 icon: Icons.bolt_rounded,
                 title: 'TorBox',

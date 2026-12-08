@@ -6,6 +6,7 @@ import '../api/stremio.dart';
 import '../api/tmdb.dart';
 import '../api/mdblist_lists.dart';
 import 'live_page.dart';
+import '../api/trakt.dart';
 import 'browse_page.dart';
 import 'rows.dart';
 import 'widgets.dart';
@@ -169,6 +170,26 @@ class _SideMenuState extends State<_SideMenu> {
                   label: 'قنوات مباشرة',
                   onTap: () => _go(const LivePage()),
                 ),
+                if (Trakt.instance.user.value != null) ...[
+                  _Tile(
+                    icon: Icons.auto_awesome_rounded,
+                    label: 'مقترحة لك (Trakt)',
+                    onTap: () => _go(CollectionPage(
+                      title: 'مقترحة لك',
+                      type: 'movie',
+                      load: Trakt.instance.recommendations,
+                    )),
+                  ),
+                  _Tile(
+                    icon: Icons.bookmark_added_rounded,
+                    label: 'قائمة المشاهدة (Trakt)',
+                    onTap: () => _go(CollectionPage(
+                      title: 'قائمة المشاهدة',
+                      type: 'movie',
+                      load: Trakt.instance.watchlist,
+                    )),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 if (tmdb) ...[
                   const _SectionTitle('مختارات'),

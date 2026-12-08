@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'data/smart_store.dart';
 import 'data/profiles.dart';
 import 'data/sync_service.dart';
+import 'api/trakt.dart';
 import 'ui/home_page.dart';
 import 'ui/tv_pointer.dart';
 import 'ui/widgets.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   await SmartStore.instance.load();
   await Profiles.instance.load();
   SyncService.instance.start();
+  Trakt.instance.loadUser();
   HardwareKeyboard.instance.addHandler(OkGuard.handle);
   runApp(const WaleedTvApp());
 }
