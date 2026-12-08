@@ -153,7 +153,7 @@ class _TvFocusableState extends State<TvFocusable> {
       }
     } else if (e is KeyUpEvent) {
       _releaseTimer?.cancel();
-      _releaseTimer = Timer(const Duration(milliseconds: 160), () {
+      _releaseTimer = Timer(const Duration(milliseconds: 280), () {
         _holding = false;
         _holdTimer?.cancel();
         if (!_longFired) widget.onTap();

@@ -60,6 +60,9 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
   bool _down = false;
   Timer? _hide;
   Timer? _upTimer;
+  Timer? _okTimer, _okRelease;
+  bool _okHeld = false;
+  bool _longDone = false;
   Size _size = Size.zero;
 
   @override
@@ -75,6 +78,8 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     _p.enabled.removeListener(_sync);
     _hide?.cancel();
     _upTimer?.cancel();
+    _okTimer?.cancel();
+    _okRelease?.cancel();
     super.dispose();
   }
 
@@ -126,51 +131,57 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
       return true;
     }
 
-    if (isOk && OkGuard.active) {
-      // A menu just opened from press-and-hold: finish the touch, press nothing new.
-      if (e is KeyUpEvent && _down) {
-        _upTimer?.cancel();
-        _down = false;
-        GestureBinding.instance.handlePointerEvent(PointerCancelEvent(
-          pointer: _pointerId,
-          position: _p.position.value,
-          kind: PointerDeviceKind.touch,
-        ));
-      }
-      return true;
-    }
-
     if (isOk) {
-      final pos = _p.position.value;
+      // OK is fully timed here, so the remote's own repeat behaviour can't
+      // turn one hold into "tap + hold":
+      //  released before 0.6 s  -> a normal press (tap)
+      //  still held at 0.6 s    -> press-and-hold (options menu), nothing else
       if (e is KeyDownEvent) {
-        // A "down" right after an "up" = the button is still held (some remotes
-        // send down/up pairs while holding), so keep the touch pressed.
-        _upTimer?.cancel();
-        if (!_down) {
+        _okRelease?.cancel(); // down/up pairs while held = still holding
+        if (!_okHeld) {
+          _okHeld = true;
+          _longDone = false;
           if (typing) focus?.unfocus();
-          _down = true;
-          _pointerId++;
-          GestureBinding.instance.handlePointerEvent(PointerDownEvent(
-            pointer: _pointerId,
-            position: pos,
-            kind: PointerDeviceKind.touch,
-          ));
+          _okTimer?.cancel();
+          _okTimer = Timer(const Duration(milliseconds: 600), () {
+            if (_okHeld && !_longDone) {
+              _longDone = true;
+              _longPressAt(_p.position.value);
+            }
+          });
         }
-      } else if (e is KeyUpEvent && _down) {
-        _upTimer?.cancel();
-        _upTimer = Timer(const Duration(milliseconds: 160), () {
-          _down = false;
-          GestureBinding.instance.handlePointerEvent(PointerUpEvent(
-            pointer: _pointerId,
-            position: _p.position.value,
-            kind: PointerDeviceKind.touch,
-          ));
+      } else if (e is KeyUpEvent && _okHeld) {
+        _okRelease?.cancel();
+        _okRelease = Timer(const Duration(milliseconds: 280), () {
+          _okHeld = false;
+          _okTimer?.cancel();
+          if (!_longDone) _tapAt(_p.position.value);
         });
       }
       _show();
       return true;
     }
     return false;
+  }
+
+  void _tapAt(Offset pos) {
+    final id = ++_pointerId;
+    GestureBinding.instance.handlePointerEvent(
+        PointerDownEvent(pointer: id, position: pos, kind: PointerDeviceKind.touch));
+    Timer(const Duration(milliseconds: 40), () {
+      GestureBinding.instance.handlePointerEvent(
+          PointerUpEvent(pointer: id, position: pos, kind: PointerDeviceKind.touch));
+    });
+  }
+
+  void _longPressAt(Offset pos) {
+    final id = ++_pointerId;
+    GestureBinding.instance.handlePointerEvent(
+        PointerDownEvent(pointer: id, position: pos, kind: PointerDeviceKind.touch));
+    Timer(kLongPressTimeout + const Duration(milliseconds: 120), () {
+      GestureBinding.instance.handlePointerEvent(
+          PointerUpEvent(pointer: id, position: pos, kind: PointerDeviceKind.touch));
+    });
   }
 
   void _move(Offset dir) {
