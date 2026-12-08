@@ -511,7 +511,7 @@ class _HeroState extends State<_Hero> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(40, 18, 40, 0),
               child: Row(children: [
-                if (!Platform.isIOS) TvFocusable(
+                TvFocusable(
                   focusNode: _navNode,
                   onKey: _navKey,
                   radius: const BorderRadius.all(Radius.circular(30)),
@@ -535,6 +535,45 @@ class _HeroState extends State<_Hero> {
             ),
           ),
         ),
+        // iPhone: quick sections under the logo (Netflix / Shahid mobile style)
+        if (Platform.isIOS)
+          Positioned(
+            top: MediaQuery.viewPaddingOf(context).top + 70,
+            left: 0,
+            right: 0,
+            child: SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: 20 + MediaQuery.viewPaddingOf(context).right),
+                children: [
+                  for (final (label, page) in <(String, Widget)>[
+                    ('مسلسلات', const BrowsePage(type: 'series')),
+                    ('أفلام', const BrowsePage(type: 'movie')),
+                    ('عربي', const LanguagePage.arabic()),
+                    ('تركي', const LanguagePage.turkish()),
+                    ('أنمي', const AnimePage()),
+                    ('التصنيفات', const CategoriesPage()),
+                  ])
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: GestureDetector(
+                        onTap: () => widget.onPage(page),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                          ),
+                          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         // Info
         if (m != null)
           Positioned(

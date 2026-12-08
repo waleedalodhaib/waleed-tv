@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../data/profiles.dart';
-import 'browse_page.dart';
+import 'browse_page.dart' show MyListPage;
 import 'downloads_page.dart';
 import 'home_page.dart';
-import 'live_page.dart';
 import 'profiles_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
-import 'side_menu.dart';
+import 'side_menu.dart' show NewHotPage;
 import 'widgets.dart';
 
 /// iPhone/iPad layout: real sections like Instagram / Netflix.
@@ -183,13 +182,7 @@ class MorePage extends StatelessWidget {
         .push(MaterialPageRoute(builder: (_) => page));
     final sections = <(IconData, String, Widget)>[
       (Icons.download_rounded, 'التنزيلات', const DownloadsPage()),
-      (Icons.movie_rounded, 'أفلام', const BrowsePage(type: 'movie')),
-      (Icons.tv_rounded, 'مسلسلات', const BrowsePage(type: 'series')),
-      (Icons.auto_awesome_rounded, 'أنمي', const AnimePage()),
-      (Icons.language_rounded, 'عربي', const LanguagePage.arabic()),
-      (Icons.flag_rounded, 'تركي', const LanguagePage.turkish()),
-      (Icons.grid_view_rounded, 'التصنيفات', const CategoriesPage()),
-      (Icons.live_tv_rounded, 'قنوات مباشرة', const LivePage()),
+      (Icons.people_alt_rounded, 'الملفات الشخصية', const ProfilesPage()),
       (Icons.settings_rounded, 'الإعدادات', const SettingsPage()),
     ];
     return Scaffold(

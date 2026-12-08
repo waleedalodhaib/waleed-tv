@@ -132,18 +132,18 @@ class _RailState extends State<_Rail> {
     final vp = MediaQuery.viewPaddingOf(context);
     final h = MediaQuery.sizeOf(context).height;
     final p = Profiles.instance.current.value;
+    final phone = Platform.isIOS;
     final items = <(IconData, String, Widget? Function())>[
-      (Icons.search_rounded, 'بحث', () => const SearchPage()),
-      (Icons.home_rounded, 'الرئيسية', () => null),
+      if (!phone) (Icons.search_rounded, 'بحث', () => const SearchPage()),
+      if (!phone) (Icons.home_rounded, 'الرئيسية', () => null),
       (Icons.tv_rounded, 'مسلسلات', () => const BrowsePage(type: 'series')),
       (Icons.movie_rounded, 'أفلام', () => const BrowsePage(type: 'movie')),
       (Icons.auto_awesome_rounded, 'أنمي', () => const AnimePage()),
       (Icons.language_rounded, 'عربي', () => const LanguagePage.arabic()),
       (Icons.flag_rounded, 'تركي', () => const LanguagePage.turkish()),
-      (Icons.local_fire_department_rounded, 'جديد ورائج', () => const NewHotPage()),
-      (Icons.bookmark_rounded, 'قائمتي', () => const MyListPage()),
+      if (!phone) (Icons.local_fire_department_rounded, 'جديد ورائج', () => const NewHotPage()),
+      if (!phone) (Icons.bookmark_rounded, 'قائمتي', () => const MyListPage()),
       (Icons.live_tv_rounded, 'قنوات مباشرة', () => const LivePage()),
-      if (Platform.isIOS) (Icons.download_rounded, 'التنزيلات', () => const DownloadsPage()),
       (Icons.grid_view_rounded, 'التصنيفات', () => const CategoriesPage()),
     ];
     return Focus(
@@ -182,7 +182,7 @@ class _RailState extends State<_Rail> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        _RailItem(
+                        if (!phone) _RailItem(
                           leading: Container(
                             width: 34,
                             height: 34,
@@ -198,10 +198,10 @@ class _RailState extends State<_Rail> {
                           small: true,
                           onTap: () => _go(const ProfilesPage()),
                         ),
-                        const SizedBox(height: 26),
+                        SizedBox(height: phone ? 10 : 26),
                         for (var i = 0; i < items.length; i++)
                           _RailItem(
-                            autofocus: i == 1,
+                            autofocus: i == (phone ? 0 : 1),
                             icon: items[i].$1,
                             label: items[i].$2,
                             onTap: () {
@@ -214,12 +214,15 @@ class _RailState extends State<_Rail> {
                             },
                           ),
                       ]),
-                      _RailItem(
-                        icon: Icons.settings_rounded,
-                        label: 'الإعدادات',
-                        small: true,
-                        onTap: () => _go(const SettingsPage()),
-                      ),
+                      if (!phone)
+                        _RailItem(
+                          icon: Icons.settings_rounded,
+                          label: 'الإعدادات',
+                          small: true,
+                          onTap: () => _go(const SettingsPage()),
+                        )
+                      else
+                        const SizedBox(),
                     ],
                   ),
                 ),
