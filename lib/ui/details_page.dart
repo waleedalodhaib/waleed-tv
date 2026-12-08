@@ -5,6 +5,7 @@ import '../api/stremio.dart';
 import '../data/progress_store.dart';
 import '../data/favorites_store.dart';
 import 'playback.dart';
+import 'radial_menu.dart';
 import 'rows.dart';
 import '../api/translate.dart';
 import 'widgets.dart';
@@ -32,48 +33,37 @@ class _DetailsPageState extends State<DetailsPage> {
 
   Future<void> _episodeMenu(MetaItem m, Episode e) async {
     final watched = _progress[e.id]?.finished ?? false;
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xF2111827),
-      constraints: const BoxConstraints(maxWidth: 520),
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            autofocus: true,
-            leading: const Icon(Icons.play_arrow_rounded, color: kAccent),
-            title: const Text('شغّل الحلقة'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _play(m, video: e);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.list, color: kAccent),
-            title: const Text('اختيار رابط بنفسي'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _play(m, video: e, list: true);
-            },
-          ),
-          ListTile(
-            leading: Icon(watched ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                color: kAccent),
-            title: Text(watched ? 'علّمها كغير مُشاهَدة' : 'علّمها كمُشاهَدة'),
-            onTap: () async {
-              Navigator.pop(ctx);
-              if (watched) {
-                await ProgressStore.instance.markUnwatched(e.id);
-              } else {
-                await ProgressStore.instance.markWatched(
-                  videoId: e.id,
-                  metaId: m.id,
-                  type: widget.type,
-                  name: m.name,
-                  poster: m.poster,
-                  background: m.background,
-                  episodeLabel: Playback.label(e),
-                );
-              }
+    await showRadialMenu(
+      context,
+      title: '${m.name} · ${Playback.label(e) ?? ''}',
+      image: e.thumbnail ?? m.poster,
+      actions: [
+        RadialAction(Icons.play_arrow_rounded, 'شغّل الحلقة', () async => _play(m, video: e)),
+        RadialAction(Icons.list_rounded, 'اختيار رابط بنفسي',
+            () async => _play(m, video: e, list: true)),
+        RadialAction(
+          watched ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+          watched ? 'علّمها كغير مُشاهَدة' : 'علّمها كمُشاهَدة',
+          () async {
+            if (watched) {
+              await ProgressStore.instance.markUnwatched(e.id);
+            } else {
+              await ProgressStore.instance.markWatched(
+                videoId: e.id,
+                metaId: m.id,
+                type: widget.type,
+                name: m.name,
+                poster: m.poster,
+                background: m.background,
+                episodeLabel: Playback.label(e),
+              );
+            }
+            _loadProgress();
+          },
+        ),
+      ],
+    );
+  }
               _loadProgress();
             },
           ),

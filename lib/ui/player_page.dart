@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -318,37 +319,75 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _sheet(String title, List<(IconData, String, VoidCallback)> items) async {
     _hideTimer?.cancel();
-    await showModalBottomSheet(
+    // A glass side panel (right side) with rounded option cards.
+    final picked = await showGeneralDialog<int>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xF2111827),
-      constraints: const BoxConstraints(maxWidth: 640),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(title,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              ),
-              for (var i = 0; i < items.length; i++)
-                ListTile(
-                  autofocus: i == 0,
-                  leading: Icon(items[i].$1, color: kAccent),
-                  title: Text(items[i].$2),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    items[i].$3();
-                  },
+      barrierDismissible: true,
+      barrierLabel: title,
+      barrierColor: Colors.black45,
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (ctx, _, __) => Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          width: math.min(480, MediaQuery.of(ctx).size.width * 0.9),
+          height: double.infinity,
+          margin: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+          decoration: BoxDecoration(
+            color: const Color(0xF0101826),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: Colors.white12),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 16),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => TvFocusable(
+                    autofocus: i == 0,
+                    focusScale: 1.03,
+                    radius: const BorderRadius.all(Radius.circular(16)),
+                    onTap: () => Navigator.pop(ctx, i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      color: Colors.white.withValues(alpha: 0.06),
+                      child: Row(children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: kAccent.withValues(alpha: 0.18),
+                          ),
+                          child: Icon(items[i].$1, color: kAccent, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(items[i].$2,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ),
+                  ),
                 ),
-            ],
+              ),
+            ]),
           ),
         ),
       ),
+      transitionBuilder: (ctx, a, _, child) => SlideTransition(
+        position: Tween(begin: const Offset(0.25, 0), end: Offset.zero)
+            .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+        child: FadeTransition(opacity: a, child: child),
+      ),
     );
+    if (picked != null) items[picked].$3();
     await Future.delayed(const Duration(milliseconds: 50));
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _focus.requestFocus();

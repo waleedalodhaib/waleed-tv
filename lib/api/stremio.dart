@@ -46,10 +46,23 @@ class Stremio {
   Future<List<(Addon, CatalogDef)>> homeCatalogs() async {
     final list = <(Addon, CatalogDef)>[];
     for (final a in await addons()) {
+      if (a.base.contains('kitsu')) continue; // anime lives in the side menu
       for (final c in a.catalogs) {
         if (!c.needsExtra && (c.type == 'movie' || c.type == 'series' || c.type == 'anime')) {
           list.add((a, c));
         }
+      }
+    }
+    return list;
+  }
+
+  /// Anime lists (trending, airing, popular, top rated) from Kitsu.
+  Future<List<(Addon, CatalogDef)>> animeCatalogs() async {
+    final list = <(Addon, CatalogDef)>[];
+    for (final a in await addons()) {
+      if (!a.base.contains('kitsu')) continue;
+      for (final c in a.catalogs) {
+        if (!c.needsExtra) list.add((a, c));
       }
     }
     return list;

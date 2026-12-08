@@ -141,261 +141,396 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Widget _hint(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(t, style: const TextStyle(color: Colors.white60, height: 1.55, fontSize: 14)),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(title: const Text('الإعدادات')),
-      body: ListView(
-        padding: const EdgeInsets.all(28),
-        children: [
-          const Text('التحديثات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          Text('النسخة الحالية: ${Updater.currentBuild}',
-              style: const TextStyle(color: Colors.white70)),
-          const SizedBox(height: 14),
-          Wrap(children: [_Btn('شيّك على التحديث', Icons.system_update, _checkUpdate)]),
-          if (_updateText != null)
-            Padding(padding: const EdgeInsets.only(top: 12), child: Text(_updateText!)),
-          if (_progress != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: LinearProgressIndicator(value: _progress! / 100, color: kAccent),
-            ),
-          const Divider(height: 56),
-          const Text('مفتاح TorBox',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          const Text(
-            'تلقاه في موقع TorBox ← Settings ← API Key. ينحفظ في هذا الجهاز بس.',
-            style: TextStyle(color: Colors.white70),
-          ),
-          const SizedBox(height: 14),
-          Row(children: [
-            Expanded(
-              child: TvTextField(
-                controller: _ctrl,
-                hint: 'اضغط هنا والصق المفتاح',
-                icon: Icons.key,
-                obscure: _keyOk == true,
-                onSubmitted: _saveKey,
+      body: AmbientBackground(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(40, 30, 40, 60),
+          children: [
+            // Header
+            Row(children: [
+              TvFocusable(
+                radius: const BorderRadius.all(Radius.circular(30)),
+                onTap: () => Navigator.of(context).maybePop(),
+                child: Container(
+                  color: Colors.white12,
+                  padding: const EdgeInsets.all(10),
+                  child: const Icon(Icons.arrow_forward),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            if (_busy)
-              const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-            else if (_keyOk != null)
-              Icon(_keyOk! ? Icons.check_circle : Icons.error,
-                  color: _keyOk! ? Colors.greenAccent : Colors.redAccent),
-          ]),
-          if (_keyOk == true)
-            Container(
-              margin: const EdgeInsets.only(top: 10),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.green.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
+              const SizedBox(width: 16),
+              const Text('الإعدادات', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: kAccent.withValues(alpha: 0.14),
+                ),
+                child: Text('Waleed TV · ${Updater.currentBuild}',
+                    style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
               ),
-              child: Text(
-                'المفتاح محفوظ ويشتغل ✓'
-                '${_account?['email'] != null ? '\nالحساب: ${_account!['email']}' : ''}',
-                style: const TextStyle(height: 1.5),
+            ]),
+            const SizedBox(height: 24),
+            Wrap(spacing: 20, runSpacing: 20, children: [
+              _Section(
+                icon: Icons.system_update_alt_rounded,
+                title: 'التحديثات',
+                children: [
+                  _hint('النسخة الحالية: ${Updater.currentBuild}'),
+                  Wrap(children: [_Btn('شيّك على التحديث', Icons.refresh_rounded, _checkUpdate)]),
+                  if (_updateText != null)
+                    Padding(padding: const EdgeInsets.only(top: 12), child: Text(_updateText!)),
+                  if (_progress != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                            value: _progress! / 100, color: kAccent, minHeight: 6),
+                      ),
+                    ),
+                ],
               ),
-            ),
-          if (_keyOk == false)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('المفتاح غلط أو الاشتراك منتهي', style: TextStyle(color: Colors.redAccent)),
-            ),
-          const SizedBox(height: 14),
-          Wrap(spacing: 12, runSpacing: 12, children: [
-            _Btn('حفظ', Icons.save, () => _saveKey()),
-            _Btn('لصق من الحافظة', Icons.content_paste, _paste),
-          ]),
-          const Divider(height: 56),
-          const Text('التشغيل', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          const Text('الجودة المفضّلة', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final q in const [(4, '4K'), (3, '1080p'), (2, '720p'), (0, 'أي جودة')])
-              ChoiceChip(
-                label: Text(q.$2),
-                selected: _quality == q.$1,
-                selectedColor: kAccent,
-                onSelected: (_) {
-                  setState(() => _quality = q.$1);
-                  SettingsStore.instance.setQuality(q.$1);
-                },
+              _Section(
+                icon: Icons.bolt_rounded,
+                title: 'TorBox',
+                children: [
+                  _hint('تلقاه في موقع TorBox ← Settings ← API Key. ينحفظ في هذا الجهاز بس.'),
+                  Row(children: [
+                    Expanded(
+                      child: TvTextField(
+                        controller: _ctrl,
+                        hint: 'اضغط هنا والصق المفتاح',
+                        icon: Icons.key_rounded,
+                        obscure: _keyOk == true,
+                        onSubmitted: _saveKey,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    if (_busy)
+                      const SizedBox(
+                          width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                    else if (_keyOk != null)
+                      Icon(_keyOk! ? Icons.check_circle_rounded : Icons.error_rounded,
+                          color: _keyOk! ? Colors.greenAccent : Colors.redAccent),
+                  ]),
+                  if (_keyOk == true)
+                    _Status(
+                      ok: true,
+                      text: 'المفتاح محفوظ ويشتغل'
+                          '${_account?['email'] != null ? ' · ${_account!['email']}' : ''}',
+                    ),
+                  if (_keyOk == false) const _Status(ok: false, text: 'المفتاح غلط أو الاشتراك منتهي'),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 12, runSpacing: 12, children: [
+                    _Btn('حفظ', Icons.save_rounded, () => _saveKey()),
+                    _Btn('لصق', Icons.content_paste_rounded, _paste),
+                  ]),
+                ],
               ),
-          ]),
-          const SizedBox(height: 14),
-          const Text('لغة الصوت المفضّلة (إذا الملف فيه أكثر من صوت)',
-              style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final a in const [
-              ('eng', 'الإنجليزية'),
-              ('ara', 'العربية'),
-              ('jpn', 'اليابانية'),
-              ('kor', 'الكورية'),
-              ('file', 'مثل ما في الملف'),
-            ])
-              ChoiceChip(
-                label: Text(a.$2),
-                selected: _audio == a.$1,
-                selectedColor: kAccent,
-                onSelected: (_) {
-                  setState(() => _audio = a.$1);
-                  SettingsStore.instance.setAudioLang(a.$1);
-                },
-              ),
-          ]),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('شغّل أفضل رابط على طول'),
-            subtitle: const Text('بدون ما تختار من قائمة الروابط'),
-            value: _autoplay,
-            activeColor: kAccent,
-            onChanged: (v) {
-              setState(() => _autoplay = v);
-              SettingsStore.instance.setAutoplay(v);
-            },
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('شغّل الحلقة اللي بعدها تلقائيًا'),
-            value: _autoNext,
-            activeColor: kAccent,
-            onChanged: (v) {
-              setState(() => _autoNext = v);
-              SettingsStore.instance.setAutoNext(v);
-            },
-          ),
-          const Divider(height: 56),
-          const Text('المفاتيح', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Wrap(children: [_Btn('اختبر كل المفاتيح', Icons.fact_check, _checkKeys)]),
-          if (_checking)
-            const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator(color: kAccent)),
-          if (_checks != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final e in _checks!.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text('${e.key}: ${e.value}',
-                        style: TextStyle(
-                            color: e.value.contains('✓') ? Colors.greenAccent : Colors.orangeAccent)),
+              _Section(
+                icon: Icons.play_circle_outline_rounded,
+                title: 'التشغيل',
+                children: [
+                  _hint('الجودة المفضّلة'),
+                  _Pills<int>(
+                    value: _quality,
+                    options: const [(4, '4K'), (3, '1080p'), (2, '720p'), (0, 'أي جودة')],
+                    onChanged: (v) {
+                      setState(() => _quality = v);
+                      SettingsStore.instance.setQuality(v);
+                    },
                   ),
-              ]),
+                  const SizedBox(height: 16),
+                  _hint('لغة الصوت المفضّلة'),
+                  _Pills<String>(
+                    value: _audio,
+                    options: const [
+                      ('eng', 'الإنجليزية'),
+                      ('ara', 'العربية'),
+                      ('jpn', 'اليابانية'),
+                      ('kor', 'الكورية'),
+                      ('file', 'مثل الملف'),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _audio = v);
+                      SettingsStore.instance.setAudioLang(v);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _Toggle(
+                    title: 'شغّل أفضل رابط على طول',
+                    subtitle: 'بدون قائمة الروابط',
+                    value: _autoplay,
+                    onChanged: (v) {
+                      setState(() => _autoplay = v);
+                      SettingsStore.instance.setAutoplay(v);
+                    },
+                  ),
+                  _Toggle(
+                    title: 'الحلقة اللي بعدها تلقائيًا',
+                    value: _autoNext,
+                    onChanged: (v) {
+                      setState(() => _autoNext = v);
+                      SettingsStore.instance.setAutoNext(v);
+                    },
+                  ),
+                ],
+              ),
+              _Section(
+                icon: Icons.translate_rounded,
+                title: 'الوصف العربي',
+                children: [
+                  _Toggle(
+                    title: 'وصف الأفلام والمسلسلات بالعربي',
+                    value: _arabic,
+                    onChanged: (v) {
+                      setState(() => _arabic = v);
+                      SettingsStore.instance.setArabicDescriptions(v);
+                    },
+                  ),
+                  _hint('الوصف الرسمي من TMDB، وإذا ما فيه عربي يترجمه Gemini بالمعنى.'),
+                  _KeyField(
+                    controller: _tmdbCtrl,
+                    hint: 'مفتاح TMDB',
+                    onSave: (v) async {
+                      await SettingsStore.instance.setTmdbKey(v);
+                      Translate.instance.reset();
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  _KeyField(
+                    controller: _geminiCtrl,
+                    hint: 'مفتاح Gemini',
+                    onSave: (v) async {
+                      await SettingsStore.instance.setGeminiKey(v);
+                      Translate.instance.reset();
+                    },
+                  ),
+                ],
+              ),
+              _Section(
+                icon: Icons.closed_caption_rounded,
+                title: 'الترجمات',
+                children: [
+                  _hint('Subtitle Sync يضبط الترجمة على توقيت الملف ويشتغل تلقائيًا مع كل حلقة. '
+                      'الصق رابط الإضافة حقك من VortX (أيقونة 🔗).'),
+                  _KeyField(
+                    controller: _syncCtrl,
+                    hint: 'رابط Subtitle Sync',
+                    onSave: (v) => SettingsStore.instance.setSubSyncLink(v),
+                  ),
+                  const SizedBox(height: 16),
+                  _hint('SubDL: مفتاح مجاني من subdl.com. OpenSubtitles يشتغل بدون مفتاح.'),
+                  _KeyField(
+                    controller: _subdlCtrl,
+                    hint: 'مفتاح SubDL',
+                    onSave: (v) => SettingsStore.instance.setSubdlKey(v),
+                  ),
+                ],
+              ),
+              _Section(
+                icon: Icons.star_rate_rounded,
+                title: 'التقييمات',
+                children: [
+                  _hint('IMDb يطلع بدون إعداد. Rotten Tomatoes يحتاج مفتاح MDBList المجاني.'),
+                  _KeyField(
+                    controller: _mdbCtrl,
+                    hint: 'مفتاح MDBList',
+                    onSave: (v) async {
+                      await SettingsStore.instance.setMdblistKey(v);
+                      RatingsService.instance.reset();
+                    },
+                  ),
+                ],
+              ),
+              _Section(
+                icon: Icons.fact_check_rounded,
+                title: 'فحص المفاتيح',
+                children: [
+                  _hint('يتأكد إن كل مفتاح شغال، ويقول لك وش الخطأ إذا فيه.'),
+                  Wrap(children: [_Btn('اختبر كل المفاتيح', Icons.fact_check_rounded, _checkKeys)]),
+                  if (_checking)
+                    const Padding(
+                        padding: EdgeInsets.only(top: 14), child: LinearProgressIndicator(color: kAccent)),
+                  if (_checks != null)
+                    for (final e in _checks!.entries)
+                      _Status(ok: e.value.contains('✓'), text: '${e.key}: ${e.value}'),
+                ],
+              ),
+              _Section(
+                icon: Icons.mouse_rounded,
+                title: 'المؤشر',
+                children: [
+                  _hint('الأسهم تحرك المؤشر، الوسط يضغط، ومسكه يفتح الخيارات. زر القائمة يشغّله ويطفيه.'),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: TvPointer.instance.enabled,
+                    builder: (_, on, __) => _Toggle(
+                      title: 'استخدم المؤشر',
+                      value: on,
+                      onChanged: (v) => TvPointer.instance.setEnabled(v),
+                    ),
+                  ),
+                ],
+              ),
+            ]),
+            const SizedBox(height: 30),
+            const Center(
+              child: Text(
+                'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+                style: TextStyle(color: Colors.white30, fontSize: 12),
+              ),
             ),
-          const Divider(height: 56),
-          const Text('الترجمة واللغة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('وصف الأفلام والمسلسلات بالعربي'),
-            value: _arabic,
-            activeColor: kAccent,
-            onChanged: (v) {
-              setState(() => _arabic = v);
-              SettingsStore.instance.setArabicDescriptions(v);
-            },
-          ),
-          const Text(
-            'الوصف العربي الرسمي يجي من TMDB (مفتاح مجاني من themoviedb.org ← Settings ← API). '
-            'وإذا ما له وصف عربي، يترجمه الذكاء الاصطناعي Gemini بالمعنى مو حرفيًا (مفتاح مجاني من aistudio.google.com ← Get API key). '
-            'بدون المفتاحين يطلع الوصف بالإنجليزي.',
-            style: TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          const SizedBox(height: 10),
-          _KeyField(
-            controller: _tmdbCtrl,
-            hint: 'مفتاح TMDB',
-            onSave: (v) async {
-              await SettingsStore.instance.setTmdbKey(v);
-              Translate.instance.reset();
-              RatingsService.instance.reset();
-            },
-          ),
-          const SizedBox(height: 14),
-          _KeyField(
-            controller: _geminiCtrl,
-            hint: 'مفتاح Gemini',
-            onSave: (v) async {
-              await SettingsStore.instance.setGeminiKey(v);
-              Translate.instance.reset();
-              RatingsService.instance.reset();
-            },
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'ترجمات SubDL: أضف مفتاحك المجاني من subdl.com (حسابك ← API). ترجمات OpenSubtitles تشتغل بدون مفتاح.',
-            style: TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          const SizedBox(height: 10),
-          _KeyField(
-            controller: _subdlCtrl,
-            hint: 'مفتاح SubDL',
-            onSave: (v) => SettingsStore.instance.setSubdlKey(v),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Subtitle Sync: ترجمة مضبوطة على توقيت الملف اللي تشغله بالضبط، وتشتغل تلقائيًا مع كل حلقة. '
-            'الصق رابط إضافة Subtitle Sync حقك (من VortX في جوالك: أيقونة 🔗 جنبها).',
-            style: TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          const SizedBox(height: 10),
-          _KeyField(
-            controller: _syncCtrl,
-            hint: 'رابط Subtitle Sync',
-            onSave: (v) => SettingsStore.instance.setSubSyncLink(v),
-          ),
-          const Divider(height: 56),
-          const Text('تقييم Rotten Tomatoes (اختياري)',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          const Text(
-            'تقييم IMDb يطلع على البوسترات بدون أي شيء. عشان يطلع Rotten Tomatoes بجانبه، أضف مفتاح MDBList المجاني (mdblist.com ← Preferences ← API).',
-            style: TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          const SizedBox(height: 10),
-          _KeyField(
-            controller: _mdbCtrl,
-            hint: 'مفتاح MDBList',
-            onSave: (v) async {
-              await SettingsStore.instance.setMdblistKey(v);
-              Translate.instance.reset();
-              RatingsService.instance.reset();
-            },
-          ),
-          const Divider(height: 56),
-          const Text('المؤشر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          const Text(
-            'الأسهم تحرك المؤشر، وزر الوسط يضغط، والوصول لطرف الشاشة يمرّر الصفحة. زر القائمة في الريموت يشغّله ويطفيه.',
-            style: TextStyle(color: Colors.white70, height: 1.5),
-          ),
-          ValueListenableBuilder<bool>(
-            valueListenable: TvPointer.instance.enabled,
-            builder: (_, on, __) => SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('استخدم المؤشر'),
-              value: on,
-              activeColor: kAccent,
-              onChanged: (v) => TvPointer.instance.setEnabled(v),
-            ),
-          ),
-          const Divider(height: 56),
-          const Text(
-            'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-            style: TextStyle(color: Colors.white38, fontSize: 12),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _Section extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+  const _Section({required this.icon, required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    final cardW = w > 1100 ? (w - 80 - 20) / 2 : w - 80;
+    return Container(
+      width: cardW,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: const Color(0xFF111A2A).withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(colors: [kAccent, kAccent.withValues(alpha: 0.55)]),
+            ),
+            child: Icon(icon, color: const Color(0xFF04121F)),
+          ),
+          const SizedBox(width: 12),
+          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        ]),
+        const SizedBox(height: 16),
+        ...children,
+      ]),
+    );
+  }
+}
+
+class _Status extends StatelessWidget {
+  final bool ok;
+  final String text;
+  const _Status({required this.ok, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: (ok ? Colors.greenAccent : Colors.orangeAccent).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          Icon(ok ? Icons.check_circle_rounded : Icons.info_rounded,
+              size: 18, color: ok ? Colors.greenAccent : Colors.orangeAccent),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(height: 1.4))),
+        ]),
+      );
+}
+
+class _Toggle extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const _Toggle({required this.title, this.subtitle, required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TvFocusable(
+          focusScale: 1.02,
+          radius: const BorderRadius.all(Radius.circular(16)),
+          onTap: () => onChanged(!value),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            color: Colors.white.withValues(alpha: 0.05),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                  if (subtitle != null)
+                    Text(subtitle!, style: const TextStyle(color: Colors.white54, fontSize: 12.5)),
+                ]),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 52,
+                height: 30,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: value ? kAccent : Colors.white24,
+                ),
+                child: AnimatedAlign(
+                  duration: const Duration(milliseconds: 160),
+                  alignment: value ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _Pills<T> extends StatelessWidget {
+  final T value;
+  final List<(T, String)> options;
+  final ValueChanged<T> onChanged;
+  const _Pills({required this.value, required this.options, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final o in options)
+          TvFocusable(
+            focusScale: 1.06,
+            radius: const BorderRadius.all(Radius.circular(22)),
+            onTap: () => onChanged(o.$1),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              color: o.$1 == value ? kAccent : Colors.white.withValues(alpha: 0.07),
+              child: Text(o.$2,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: o.$1 == value ? const Color(0xFF04121F) : Colors.white)),
+            ),
+          ),
+      ]);
 }
 
 class _KeyField extends StatelessWidget {

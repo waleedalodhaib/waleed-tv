@@ -149,3 +149,64 @@ class _Header extends StatelessWidget {
         ),
       );
 }
+
+/// A full-screen grid for one list from the side menu (an anime list or a genre).
+class CollectionPage extends StatefulWidget {
+  final String title;
+  final String type;
+  final Future<List<MetaItem>> Function() load;
+  const CollectionPage({super.key, required this.title, required this.type, required this.load});
+
+  @override
+  State<CollectionPage> createState() => _CollectionPageState();
+}
+
+class _CollectionPageState extends State<CollectionPage> {
+  late final Future<List<MetaItem>> _items = widget.load();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      body: AmbientBackground(
+        child: FutureBuilder<List<MetaItem>>(
+          future: _items,
+          builder: (context, snap) {
+            final items = snap.data ?? const [];
+            return CustomScrollView(slivers: [
+              SliverToBoxAdapter(child: _Header(title: widget.title)),
+              if (snap.connectionState != ConnectionState.done)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator(color: kAccent)),
+                )
+              else if (items.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text('ما لقيت شيء في هذي القائمة الحين، جرّب بعدين.',
+                        style: TextStyle(fontSize: 17, color: Colors.white70)),
+                  ),
+                ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(40, 10, 40, 60),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 176,
+                    mainAxisSpacing: 26,
+                    crossAxisSpacing: 20,
+                    childAspectRatio: 0.5,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) => posterFor(context, items[i], widget.type, autofocus: i == 0),
+                    childCount: items.length,
+                  ),
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+}

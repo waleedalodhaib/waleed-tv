@@ -49,7 +49,11 @@ class TorBox {
       lastMessage = 'ما فيه مفتاح TorBox محفوظ. روح للإعدادات وأضفه.';
       return const [];
     }
-    final type = videoId.contains(':') ? 'series' : 'movie';
+    // tt123 → movie, tt123:1:2 → series; kitsu:123 → movie, kitsu:123:5 → series.
+    final parts = videoId.split(':').length;
+    final type = videoId.startsWith('kitsu:')
+        ? (parts >= 3 ? 'series' : 'movie')
+        : (parts > 1 ? 'series' : 'movie');
     final id = Uri.encodeComponent(videoId);
 
     final cometCfg = base64.encode(utf8.encode(jsonEncode({

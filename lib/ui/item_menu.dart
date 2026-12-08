@@ -6,6 +6,7 @@ import '../data/favorites_store.dart';
 import '../data/progress_store.dart';
 import 'details_page.dart';
 import 'playback.dart';
+import 'radial_menu.dart';
 import 'widgets.dart';
 
 class ItemRef {
@@ -91,44 +92,16 @@ Future<void> showItemMenu(BuildContext context, ItemRef it, {VoidCallback? onCha
       ),
   ];
 
-  await showModalBottomSheet(
-    context: context,
-    backgroundColor: const Color(0xF2111827),
-    constraints: const BoxConstraints(maxWidth: 560),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (ctx) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-          child: Row(children: [
-            SizedBox(
-              width: 46,
-              height: 68,
-              child: ClipRRect(borderRadius: BorderRadius.circular(6), child: NetImage(it.poster)),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(it.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-            ),
-          ]),
-        ),
-        const Divider(),
-        for (var i = 0; i < actions.length; i++)
-          ListTile(
-            autofocus: i == 0,
-            leading: Icon(actions[i].$1, color: kAccent),
-            title: Text(actions[i].$2, style: const TextStyle(fontSize: 16)),
-            onTap: () async {
-              Navigator.pop(ctx);
-              await actions[i].$3();
-              onChanged?.call();
-            },
-          ),
-        const SizedBox(height: 10),
-      ]),
-    ),
+  await showRadialMenu(
+    context,
+    title: it.name,
+    image: it.poster,
+    actions: [
+      for (final a in actions)
+        RadialAction(a.$1, a.$2, () async {
+          await a.$3();
+          onChanged?.call();
+        }),
+    ],
   );
 }

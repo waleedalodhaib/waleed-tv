@@ -14,6 +14,7 @@ import 'playback.dart';
 import 'browse_page.dart';
 import 'item_menu.dart';
 import 'rows.dart';
+import 'side_menu.dart';
 import '../api/translate.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -102,7 +103,9 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      body: AmbientBackground(
+      body: Focus(
+        onKeyEvent: _edgeKey,
+        child: AmbientBackground(
         child: FutureBuilder<List<(Addon, CatalogDef)>>(
           future: _catalogs,
           builder: (context, snap) {
@@ -203,7 +206,19 @@ class _HomePageState extends State<HomePage> {
           },
         ),
       ),
+      ),
     );
+  }
+
+  // Pressing → past the right edge (the start of every row) opens the lists menu.
+  KeyEventResult _edgeKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowRight) {
+      return KeyEventResult.ignored;
+    }
+    final f = FocusManager.instance.primaryFocus;
+    if (f != null && f.focusInDirection(TraversalDirection.right)) return KeyEventResult.handled;
+    showSideMenu(context).then((_) => _loadContinue());
+    return KeyEventResult.handled;
   }
 }
 
@@ -334,6 +349,7 @@ class _HeroState extends State<_Hero> {
                 _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series')),
                     onKey: _navKey),
                 _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
+                _NavText('القوائم', () => showSideMenu(context), onKey: _navKey),
                 const Spacer(),
                 _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch, onKey: _navKey),
                 const SizedBox(width: 12),
