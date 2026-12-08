@@ -14,6 +14,8 @@ import '../api/subdl.dart';
 import '../data/progress_store.dart';
 import '../data/settings_store.dart';
 import 'playback.dart';
+import '../data/smart_store.dart';
+import '../api/aniskip.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
 
@@ -79,6 +81,18 @@ class _PlayerPageState extends State<PlayerPage> {
   Duration _resumeAt = Duration.zero;
   late final Episode? _next = Playback.next(widget.meta, widget.videoId);
   bool _goingNext = false;
+  Future<(StreamItem, String)?>? _nextReady; // next episode's link, prepared early
+  int? _countdown; // seconds left before the next episode starts
+  bool _countdownCancelled = false;
+  bool _autoNextPref = true;
+
+  // Link health: how often playback stopped to buffer.
+  int _stalls = 0;
+  DateTime? _bufferingSince;
+  bool _startedPlaying = false;
+  final _watch = Stopwatch();
+
+  Map<String, dynamic> get _seriesPrefs => SmartStore.instance.series(widget.meta.id);
 
   List<SubtitleItem> _extSubs = const [];
   List<SubdlItem> _subdl = const [];
@@ -132,6 +146,11 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!_resumed && d > Duration.zero) {
         _resumed = true;
         if (_resumeAt > Duration.zero && _resumeAt < d) _player.seek(_resumeAt);
+        if (_isAnime && _isEpisode) {
+          AniSkip.instance.times(widget.meta.id, widget.videoId, d).then((t) {
+            if (mounted && t.isNotEmpty) setState(() => _aniSkip = t);
+          });
+        }
       }
     }));
     _subscriptions.add(_player.stream.completed.listen((done) async {
@@ -148,6 +167,27 @@ class _PlayerPageState extends State<PlayerPage> {
     _subscriptions.add(_player.stream.track.listen((t) {
       if (mounted) setState(() => _audioLabel = _audioName(t.audio));
     }));
+    _autoNextPref = await SettingsStore.instance.autoNext();
+    _subscriptions.add(_player.stream.buffering.listen((b) {
+      if (!_startedPlaying) return;
+      if (b) {
+        _bufferingSince = DateTime.now();
+      } else if (_bufferingSince != null) {
+        if (DateTime.now().difference(_bufferingSince!) > const Duration(milliseconds: 1200)) {
+          _stalls++;
+        }
+        _bufferingSince = null;
+      }
+    }));
+    _subscriptions.add(_player.stream.playing.listen((p) {
+      if (p) {
+        _startedPlaying = true;
+        _watch.start();
+      } else {
+        _watch.stop();
+      }
+    }));
+    _subscriptions.add(_player.stream.position.listen(_onPosition));
     await _player.open(Media(widget.url, httpHeaders: widget.stream.headers));
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _show(_Zone.bar);
@@ -175,8 +215,17 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _chooseAudio() async {
-    final pref = await SettingsStore.instance.audioLang(); // e.g. "eng"
     final tracks = _player.state.tracks.audio.where(_realAudio).toList();
+    // Remembered for this series: the language you picked last time.
+    final remembered = _seriesPrefs['audio'] as String?;
+    if (remembered != null) {
+      final m = tracks.where((t) => (t.language ?? '').toLowerCase() == remembered).toList();
+      if (m.isNotEmpty) {
+        await _player.setAudioTrack(m.first);
+        return;
+      }
+    }
+    final pref = await SettingsStore.instance.audioLang(); // e.g. "eng"
     if (tracks.length < 2 || pref == 'file') return;
     bool isDub(AudioTrack t) => '${t.title ?? ''}'.toLowerCase().contains('dub');
     final codes = {
@@ -198,7 +247,11 @@ class _PlayerPageState extends State<PlayerPage> {
         (
           Icons.graphic_eq,
           _audioName(t),
-          () => _player.setAudioTrack(t),
+          () {
+            _player.setAudioTrack(t);
+            final l = (t.language ?? '').toLowerCase();
+            if (l.isNotEmpty) SmartStore.instance.setSeries(widget.meta.id, 'audio', l);
+          },
         ),
     ]);
   }
@@ -211,6 +264,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _useSubdl(SubdlItem s) async {
+    if (_seriesPrefs['subOff'] == true) SmartStore.instance.setSeries(widget.meta.id, 'subOff', null);
     final (season, episode) = _se;
     final text = await Subdl.fetchText(s, season: season, episode: episode);
     if (text == null) {
@@ -224,8 +278,9 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mounted) setState(() => _subLabel = s.label.replaceFirst('SubDL · ', ''));
   }
 
-  Future<void> _setSubDelay(double v) async {
+  Future<void> _setSubDelay(double v, {bool remember = true}) async {
     _subDelay = v;
+    if (remember) SmartStore.instance.setSeries(widget.meta.id, 'subDelay', v == 0 ? null : v);
     await _mpv(_player, {'sub-delay': v.toStringAsFixed(2)});
     if (mounted) setState(() {});
   }
@@ -256,6 +311,12 @@ class _PlayerPageState extends State<PlayerPage> {
       _extSubs = [...synced, ...list];
       _subdl = subdl;
     });
+    final delay = (_seriesPrefs['subDelay'] as num?)?.toDouble();
+    if (delay != null) await _setSubDelay(delay, remember: false);
+    if (_seriesPrefs['subOff'] == true) {
+      if (mounted) setState(() => _subLabel = 'بدون');
+      return; // you turned subtitles off for this series
+    }
     // 1) Subtitle Sync (timed to this exact file) turns on by itself.
     final syncedAr = synced.where((s) => s.lang == 'ara').firstOrNull;
     if (syncedAr != null) {
@@ -281,6 +342,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _useExternal(SubtitleItem s) async {
+    if (_seriesPrefs['subOff'] == true) SmartStore.instance.setSeries(widget.meta.id, 'subOff', null);
     await _player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label, language: s.lang));
     if (mounted) setState(() => _subLabel = s.label);
   }
@@ -295,6 +357,7 @@ class _PlayerPageState extends State<PlayerPage> {
         () {
           _player.setSubtitleTrack(SubtitleTrack.no());
           setState(() => _subLabel = 'بدون');
+          SmartStore.instance.setSeries(widget.meta.id, 'subOff', true);
         }
       ),
       for (final t in embedded)
@@ -402,7 +465,32 @@ class _PlayerPageState extends State<PlayerPage> {
     await _save();
     await _player.pause();
     if (!mounted) return;
-    await Playback.start(context, widget.meta, widget.type, _next, replace: true);
+    setState(() => _countdown = null);
+    final ready = _nextReady == null
+        ? null
+        : await _nextReady!.timeout(const Duration(seconds: 20), onTimeout: () => null);
+    if (!mounted) return;
+    await Playback.start(context, widget.meta, widget.type, _next,
+        replace: true, prepared: ready);
+  }
+
+  // Netflix-style: get the next episode ready near the end, then count down.
+  void _onPosition(Duration pos) {
+    if (_next == null || _goingNext || !mounted) return;
+    final dur = _player.state.duration;
+    if (dur < const Duration(minutes: 5)) return;
+    final left = dur - pos;
+    if (left < const Duration(minutes: 2) && _nextReady == null) {
+      _nextReady = Playback.prepare(_next!.id);
+    }
+    if (!_autoNextPref || _countdownCancelled) return;
+    if (left <= const Duration(seconds: 30) && left > Duration.zero) {
+      final secs = (left.inMilliseconds / 1000).ceil();
+      if (secs != _countdown) setState(() => _countdown = secs);
+      if (secs <= 1) _playNext();
+    } else if (_countdown != null) {
+      setState(() => _countdown = null); // seeked back
+    }
   }
 
   Future<void> _save() async {
@@ -437,10 +525,35 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   bool get _isEpisode => widget.episodeLabel != null;
+  // Exact opening/ending times for anime (AniSkip), when known.
+  Map<String, (double, double)> _aniSkip = const {};
+
+  bool _in(String k) {
+    final t = _aniSkip[k];
+    if (t == null) return false;
+    final p = _player.state.position.inMilliseconds / 1000;
+    return p >= t.$1 - 1 && p < t.$2 - 1;
+  }
+
   bool get _skipAvailable {
+    if (_aniSkip.containsKey('op')) return _in('op');
     final p = _player.state.position;
     return _isEpisode && p > const Duration(seconds: 5) && p < const Duration(minutes: 6);
   }
+
+  void _skipIntro() {
+    final op = _aniSkip['op'];
+    if (op != null) {
+      _player.seek(Duration(milliseconds: (op.$2 * 1000).round()));
+    } else {
+      _seekBy(85);
+    }
+  }
+
+  bool get _isAnime =>
+      widget.meta.id.startsWith('kitsu:') ||
+      widget.type == 'anime' ||
+      widget.meta.genres.any((g) => g == 'Animation' || g == 'Anime');
 
   List<_Btn> get _buttons => [
         _Btn('rew', Icons.replay_10, 'رجوع', () => _seekBy(-10)),
@@ -449,7 +562,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _Btn('fwd', Icons.forward_10, 'تقديم', () => _seekBy(10)),
         _Btn('sub', Icons.closed_caption, 'الترجمة: $_subLabel', _pickSubtitle),
         _Btn('aud', Icons.record_voice_over, 'الصوت: $_audioLabel', _pickAudio),
-        if (_skipAvailable) _Btn('skip', Icons.fast_forward, 'تخطي المقدمة', () => _seekBy(85)),
+        if (_skipAvailable) _Btn('skip', Icons.fast_forward, 'تخطي المقدمة', _skipIntro),
         if (_next != null) _Btn('next', Icons.skip_next, 'الحلقة التالية', _playNext),
       ];
 
@@ -540,6 +653,19 @@ class _PlayerPageState extends State<PlayerPage> {
     final back = k == LogicalKeyboardKey.goBack ||
         k == LogicalKeyboardKey.escape ||
         k == LogicalKeyboardKey.browserBack;
+    if (_countdown != null && _zone == _Zone.hidden) {
+      if (back) {
+        setState(() {
+          _countdown = null;
+          _countdownCancelled = true;
+        });
+        return KeyEventResult.handled;
+      }
+      if (OkGuard.isOk(k)) {
+        if (down) _playNext();
+        return KeyEventResult.handled;
+      }
+    }
     if (back) {
       if (_zone != _Zone.hidden) {
         setState(() {
@@ -603,8 +729,10 @@ class _PlayerPageState extends State<PlayerPage> {
           return KeyEventResult.handled;
         }
         if (up && down) {
-          if (_zone == _Zone.hidden && _skipAvailable) {
-            _seekBy(85);
+          if (_zone == _Zone.hidden && _in('ed') && _next != null) {
+            _playNext();
+          } else if (_zone == _Zone.hidden && _skipAvailable) {
+            _skipIntro();
             _show(_Zone.bar);
           } else {
             _show(_Zone.bar);
@@ -650,6 +778,8 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _save();
+    SmartStore.instance.report(widget.stream.title,
+        stalls: _stalls, minutes: _watch.elapsed.inSeconds / 60);
     for (final t in [_saveTimer, _hideTimer, _commitTimer, _previewTimer]) {
       t?.cancel();
     }
@@ -691,6 +821,42 @@ class _PlayerPageState extends State<PlayerPage> {
                     ? const Center(child: CircularProgressIndicator(color: kAccent))
                     : const SizedBox.shrink(),
               ),
+              if (_aniSkip.isNotEmpty && _zone == _Zone.hidden)
+                Positioned(
+                  left: 40,
+                  bottom: 60,
+                  child: StreamBuilder<Duration>(
+                    stream: _player.stream.position,
+                    builder: (_, __) {
+                      final ed = _in('ed') && _next != null && _countdown == null;
+                      if (!_in('op') && !ed) return const SizedBox();
+                      return GestureDetector(
+                        onTap: ed ? _playNext : _skipIntro,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                          child: Text(ed ? '↑  الحلقة التالية' : '↑  تخطي المقدمة',
+                              style: const TextStyle(
+                                  color: Colors.black, fontWeight: FontWeight.w800, fontSize: 16)),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              if (_countdown != null && _next != null)
+                Positioned(
+                  left: 40,
+                  bottom: 60,
+                  child: _NextCard(
+                    seconds: _countdown!,
+                    label: Playback.label(_next) ?? '',
+                    image: _next!.thumbnail ?? widget.meta.background,
+                    onPlay: _playNext,
+                  ),
+                ),
               if (_previewVideo != null)
                 // Keeps the preview player rendering (needed for thumbnails); invisible.
                 Positioned(
@@ -881,4 +1047,59 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
     ]);
   }
+}
+
+
+class _NextCard extends StatelessWidget {
+  final int seconds;
+  final String label;
+  final String? image;
+  final VoidCallback onPlay;
+  const _NextCard({required this.seconds, required this.label, this.image, required this.onPlay});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onPlay,
+        child: Container(
+          width: 420,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xEE0D1422),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Colors.white12),
+          ),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(width: 150, height: 84, child: NetImage(image, cacheWidth: 300)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('الحلقة التالية خلال $seconds ث',
+                    style: const TextStyle(color: kAccent, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                const Text('OK: شغّلها الحين · رجوع: إلغاء',
+                    style: TextStyle(color: Colors.white54, fontSize: 12)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 44,
+              height: 44,
+              child: CircularProgressIndicator(
+                value: seconds / 30,
+                strokeWidth: 4,
+                color: kAccent,
+                backgroundColor: Colors.white12,
+              ),
+            ),
+          ]),
+        ),
+      );
 }

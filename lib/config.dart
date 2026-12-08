@@ -6,5 +6,9 @@ class AppConfig {
   /// Anime catalogs and metadata (Kitsu), used by the side menu's anime lists.
   static const String kitsu = 'https://anime-kitsu.strem.fun/manifest.json';
 
+  /// Cross-device sync (Supabase project). Empty = sync turned off.
+  static const String supabaseUrl = '';
+  static const String supabaseKey = '';
+
   static List<String> get addonUrls => const [cinemeta, kitsu];
 }

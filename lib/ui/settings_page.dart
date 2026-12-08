@@ -9,6 +9,8 @@ import '../data/settings_store.dart';
 import '../data/updater.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
+import 'profiles_page.dart';
+import '../data/sync_service.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -26,6 +28,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoplay = true;
   bool _autoNext = true;
   bool _heroTrailers = true;
+  final _m3uCtrl = TextEditingController();
+  String? _syncCode;
   String _audio = 'eng';
   final _mdbCtrl = TextEditingController();
   final _subdlCtrl = TextEditingController();
@@ -67,6 +71,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _tmdbCtrl.text = await SettingsStore.instance.tmdbKey() ?? '';
       _geminiCtrl.text = await SettingsStore.instance.geminiKey() ?? '';
       _syncCtrl.text = await SettingsStore.instance.subSyncLink() ?? '';
+      _m3uCtrl.text = await SettingsStore.instance.m3uLink() ?? '';
+      _syncCode = await SyncService.instance.code();
       final ar = await SettingsStore.instance.arabicDescriptions();
       if (mounted) setState(() => _arabic = ar);
       if (mounted) {
@@ -200,6 +206,69 @@ class _SettingsPageState extends State<SettingsPage> {
                             value: _progress! / 100, color: kAccent, minHeight: 6),
                       ),
                     ),
+                ],
+              ),
+              _Section(
+                icon: Icons.people_alt_rounded,
+                title: 'الملفات والمزامنة',
+                children: [
+                  _hint('لكل شخص ملف بقائمته ومكان توقفه. ومع المزامنة يكمل من نفس المكان على التلفزيون والجوال.'),
+                  Wrap(spacing: 12, runSpacing: 12, children: [
+                    _Btn('الملفات الشخصية', Icons.people_alt_rounded, () => ProfilesPage.open(context)),
+                  ]),
+                  const SizedBox(height: 16),
+                  if (!SyncService.instance.available)
+                    _hint('المزامنة بين الأجهزة تتفعّل في التحديث الجاي.')
+                  else if (_syncCode == null) ...[
+                    _hint('أول جهاز: اضغط «رمز جديد». الجهاز الثاني: اضغط «عندي رمز» واكتب نفس الرمز.'),
+                    Wrap(spacing: 12, runSpacing: 12, children: [
+                      _Btn('رمز جديد', Icons.add_link_rounded, () async {
+                        final c = SyncService.newCode();
+                        await SyncService.instance.setCode(c);
+                        setState(() => _syncCode = c);
+                        SyncService.instance.start();
+                      }),
+                      _Btn('عندي رمز', Icons.keyboard_rounded, () async {
+                        final c = await askText(context, hint: 'رمز المزامنة (8 حروف)');
+                        if (c == null) return;
+                        await SyncService.instance.setCode(c);
+                        final code = await SyncService.instance.code();
+                        setState(() => _syncCode = code);
+                        SyncService.instance.start();
+                      }),
+                    ]),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: kAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(children: [
+                        const Icon(Icons.sync_rounded, color: kAccent),
+                        const SizedBox(width: 10),
+                        const Text('رمز المزامنة: '),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text('${_syncCode!.substring(0, 4)}-${_syncCode!.substring(4)}',
+                              style: const TextStyle(
+                                  fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 3)),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 10),
+                    ValueListenableBuilder<String?>(
+                      valueListenable: SyncService.instance.status,
+                      builder: (_, st, __) => st == null ? const SizedBox() : _hint(st),
+                    ),
+                    Wrap(spacing: 12, runSpacing: 12, children: [
+                      _Btn('زامن الحين', Icons.sync_rounded, () => SyncService.instance.syncNow()),
+                      _Btn('إلغاء الربط', Icons.link_off_rounded, () async {
+                        await SyncService.instance.setCode(null);
+                        setState(() => _syncCode = null);
+                      }),
+                    ]),
+                  ],
                 ],
               ),
               _Section(
@@ -361,6 +430,18 @@ class _SettingsPageState extends State<SettingsPage> {
                       await SettingsStore.instance.setMdblistKey(v);
                       RatingsService.instance.reset();
                     },
+                  ),
+                ],
+              ),
+              _Section(
+                icon: Icons.live_tv_rounded,
+                title: 'القنوات المباشرة',
+                children: [
+                  _hint('الصق رابط قائمة قنوات M3U (من مزوّد الاشتراك حقك). تطلع في القائمة الجانبية ← قنوات مباشرة.'),
+                  _KeyField(
+                    controller: _m3uCtrl,
+                    hint: 'رابط M3U',
+                    onSave: (v) => SettingsStore.instance.setM3uLink(v),
                   ),
                 ],
               ),

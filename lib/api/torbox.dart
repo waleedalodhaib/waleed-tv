@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../data/settings_store.dart';
 import 'doh_client.dart';
 import 'models.dart';
+import '../data/smart_store.dart';
 
 /// TorBox links, built into the app.
 ///
@@ -160,6 +161,7 @@ class TorBox {
     if (s.sizeBytes > cap) p += 3;
     if (RegExp(r'\b(hindi|hin|tamil|telugu|ita|multi|dual|dubbed|dub|latino)\b').hasMatch(t)) p += 2;
     if (t.contains('cam') || t.contains('hdts') || t.contains('telesync')) p += 6;
+    p += SmartStore.instance.penalty(s.title); // links that stuttered before
     return p;
   }
 

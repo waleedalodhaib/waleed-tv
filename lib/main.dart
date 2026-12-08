@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'data/smart_store.dart';
+import 'data/profiles.dart';
+import 'data/sync_service.dart';
 import 'ui/home_page.dart';
 import 'ui/tv_pointer.dart';
 import 'ui/widgets.dart';
@@ -11,6 +14,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await TvPointer.instance.load();
+  await SmartStore.instance.load();
+  await Profiles.instance.load();
+  SyncService.instance.start();
   HardwareKeyboard.instance.addHandler(OkGuard.handle);
   runApp(const WaleedTvApp());
 }

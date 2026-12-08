@@ -37,6 +37,21 @@ class Playback {
     return items.first;
   }
 
+  /// Finds and prepares the best link without showing anything (used to
+  /// get the next episode ready before the current one ends).
+  static Future<(StreamItem, String)?> prepare(String videoId) async {
+    final pref = await SettingsStore.instance.quality();
+    final items = await TorBox.instance.streams(videoId);
+    final s = pick(items, pref);
+    if (s == null) return null;
+    try {
+      final url = await s.resolveUrl();
+      return url == null ? null : (s, url);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// [replace]: swap the current screen (used for "next episode").
   static Future<void> start(
     BuildContext context,
@@ -45,10 +60,26 @@ class Playback {
     Episode? ep, {
     bool replace = false,
     bool showList = false,
+    (StreamItem, String)? prepared,
   }) async {
     final nav = Navigator.of(context);
     final videoId = ep?.id ?? meta.id;
     final lbl = label(ep);
+
+    if (prepared != null && !showList) {
+      final route = MaterialPageRoute(
+        builder: (_) => PlayerPage(
+          meta: meta,
+          type: type,
+          videoId: videoId,
+          episodeLabel: lbl,
+          stream: prepared.$1,
+          url: prepared.$2,
+        ),
+      );
+      replace ? nav.pushReplacement(route) : nav.push(route);
+      return;
+    }
 
     void openList() {
       final route = MaterialPageRoute(

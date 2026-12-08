@@ -114,5 +114,7 @@ class SettingsStore {
   Future<void> setGeminiKey(String? v) => _setStr('gemini_api_key', v);
 
   Future<String?> subSyncLink() => _str('subsync_link');
+  Future<String?> m3uLink() => _str('m3u_link');
+  Future<void> setM3uLink(String? v) => _setStr('m3u_link', v);
   Future<void> setSubSyncLink(String? v) => _setStr('subsync_link', v);
 }

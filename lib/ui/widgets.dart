@@ -675,3 +675,31 @@ class _TvTextFieldState extends State<TvTextField> {
     );
   }
 }
+
+/// Asks for a short text (opens the keyboard only after the user chose to type).
+Future<String?> askText(BuildContext context, {required String hint, String initial = ''}) async {
+  final temp = TextEditingController(text: initial);
+  final r = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: kSurface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      content: SizedBox(
+        width: 520,
+        child: TextField(
+          controller: temp,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(hintText: hint, border: const OutlineInputBorder()),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('تم')),
+      ],
+    ),
+  );
+  final t = r?.trim();
+  return (t == null || t.isEmpty) ? null : t;
+}

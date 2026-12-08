@@ -168,8 +168,10 @@ class Episode {
   final int episode;
   final String? thumbnail;
   final String? overview;
+  final DateTime? released;
 
   Episode({
+    this.released,
     required this.id,
     required this.title,
     required this.season,
@@ -185,6 +187,7 @@ class Episode {
         episode: int.tryParse('${j['episode'] ?? j['number'] ?? 0}') ?? 0,
         thumbnail: j['thumbnail']?.toString(),
         overview: (j['overview'] ?? j['description'])?.toString(),
+        released: DateTime.tryParse('${j['released'] ?? j['firstAired'] ?? ''}'),
       );
 }
 

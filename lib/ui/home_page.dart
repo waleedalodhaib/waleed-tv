@@ -19,6 +19,10 @@ import '../api/translate.dart';
 import 'search_page.dart';
 import 'trailer_page.dart';
 import '../api/trailer.dart';
+import '../api/new_episodes.dart';
+import '../data/profiles.dart';
+import '../data/sync_service.dart';
+import 'profiles_page.dart';
 import '../data/settings_store.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -36,6 +40,7 @@ class _HomePageState extends State<HomePage> {
   List<Progress> _continue = const [];
   List<FavItem> _favs = const [];
   Future<List<MetaItem>>? _featured;
+  Future<List<NewEpisode>> _newEps = NewEpisodes.find();
 
   @override
   void initState() {
@@ -47,7 +52,25 @@ class _HomePageState extends State<HomePage> {
       return items.where((m) => m.background != null && m.description != null).take(8).toList();
     });
     _loadContinue();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _firstRunChecks());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (Profiles.instance.list.length > 1) await ProfilesPage.open(context);
+      _firstRunChecks();
+    });
+    Profiles.instance.current.addListener(_refreshAll);
+    SyncService.instance.changed.addListener(_refreshAll);
+  }
+
+  void _refreshAll() {
+    if (!mounted) return;
+    _loadContinue();
+    setState(() => _newEps = NewEpisodes.find());
+  }
+
+  @override
+  void dispose() {
+    Profiles.instance.current.removeListener(_refreshAll);
+    SyncService.instance.changed.removeListener(_refreshAll);
+    super.dispose();
   }
 
   Future<void> _firstRunChecks() async {
@@ -167,6 +190,39 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ],
+                FutureBuilder<List<NewEpisode>>(
+                  future: _newEps,
+                  builder: (_, ne) {
+                    final list = ne.data ?? const [];
+                    if (list.isEmpty) return const SizedBox();
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const RowTitle('حلقات جديدة'),
+                      SizedBox(
+                        height: 200,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 14),
+                          itemCount: list.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 20),
+                          itemBuilder: (_, i) {
+                            final n = list[i];
+                            return LandscapeCard(
+                              image: n.episode.thumbnail ?? n.show.background,
+                              title: n.show.name,
+                              subtitle: 'جديد · ${Playback.label(n.episode) ?? ''}',
+                              onTap: () async {
+                                await Playback.start(context, n.show, n.show.type, n.episode);
+                                _loadContinue();
+                                setState(() => _newEps = NewEpisodes.find());
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ]);
+                  },
+                ),
                 if (_favs.isNotEmpty) ...[
                   const RowTitle('مفضلتي'),
                   PosterRow(
@@ -192,14 +248,25 @@ class _HomePageState extends State<HomePage> {
                     padding: EdgeInsets.all(60),
                     child: Center(child: CircularProgressIndicator(color: kAccent)),
                   ),
-                if (rows.isNotEmpty)
+                if (Profiles.instance.current.value.kids)
+                  for (final r in rows)
+                    for (final g in const ['Animation', 'Family'])
+                      if (r.$2.genres.contains(g) && r.$2.id == 'top')
+                        CatalogRow(
+                          addon: r.$1,
+                          catalog: r.$2,
+                          genre: g,
+                          title: '${genreLabel(g)} · ${_typeLabel(r.$2.type)}',
+                          onChanged: _loadContinue,
+                        ),
+                if (rows.isNotEmpty && !Profiles.instance.current.value.kids)
                   Top10Row(
                     addon: rows.first.$1,
                     catalog: rows.first.$2,
                     title: 'أفضل 10 اليوم · ${_typeLabel(rows.first.$2.type)}',
                     onChanged: _loadContinue,
                   ),
-                for (final r in rows)
+                for (final r in Profiles.instance.current.value.kids ? const <(Addon, CatalogDef)>[] : rows)
                   CatalogRow(
                     addon: r.$1,
                     catalog: r.$2,
@@ -411,6 +478,24 @@ class _HeroState extends State<_Hero> {
                 _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
                 _NavText('القوائم', () => showSideMenu(context), onKey: _navKey),
                 const Spacer(),
+                ValueListenableBuilder<Profile>(
+                  valueListenable: Profiles.instance.current,
+                  builder: (_, p, __) => TvFocusable(
+                    onKey: _navKey,
+                    radius: const BorderRadius.all(Radius.circular(30)),
+                    focusScale: 1.1,
+                    onTap: () => ProfilesPage.open(context),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      color: Color(p.color),
+                      alignment: Alignment.center,
+                      child: Text(p.name.characters.first,
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch, onKey: _navKey),
                 const SizedBox(width: 12),
                 _IconPill(

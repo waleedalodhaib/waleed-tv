@@ -2,6 +2,9 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'profiles.dart';
+import 'sync_service.dart';
+
 /// Watch progress saved on the device. (Cross-device sync comes in phase 3.)
 class Progress {
   final String videoId;
@@ -61,7 +64,35 @@ class Progress {
 class ProgressStore {
   ProgressStore._();
   static final ProgressStore instance = ProgressStore._();
-  static const _key = 'progress_v1';
+  static const _base = 'progress_v1';
+  String get _key => '$_base${Profiles.instance.suffix}';
+
+  /// Raw maps for sync (any profile).
+  Future<Map<String, dynamic>> rawFor(String profileId) async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getString('$_base${Profiles.instance.suffixFor(profileId)}');
+    return raw == null ? {} : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+  }
+
+  /// Keep the newest position of every episode from both devices.
+  Future<bool> mergeFor(String profileId, Map other) async {
+    final mine = await rawFor(profileId);
+    var changed = false;
+    other.forEach((k, v) {
+      if (v is! Map) return;
+      final a = (mine[k] as Map?)?['updatedAt'] as num? ?? 0;
+      final b = v['updatedAt'] as num? ?? 0;
+      if (b > a) {
+        mine['$k'] = v;
+        changed = true;
+      }
+    });
+    if (changed) {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('$_base${Profiles.instance.suffixFor(profileId)}', jsonEncode(mine));
+    }
+    return changed;
+  }
 
   Future<Map<String, Progress>> _load() async {
     final p = await SharedPreferences.getInstance();
@@ -74,6 +105,7 @@ class ProgressStore {
   Future<void> _save(Map<String, Progress> all) async {
     final p = await SharedPreferences.getInstance();
     await p.setString(_key, jsonEncode(all.map((k, v) => MapEntry(k, v.toJson()))));
+    SyncService.instance.pushSoon();
   }
 
   Future<Progress?> get(String videoId) async => (await _load())[videoId];

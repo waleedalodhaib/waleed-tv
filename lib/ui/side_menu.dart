@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../api/models.dart';
 import '../api/stremio.dart';
 import '../api/tmdb.dart';
+import '../api/mdblist_lists.dart';
+import 'live_page.dart';
 import 'browse_page.dart';
 import 'rows.dart';
 import 'widgets.dart';
@@ -161,6 +163,13 @@ class _SideMenuState extends State<_SideMenu> {
                   Text('القوائم', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
                 ]),
                 const SizedBox(height: 22),
+                _Tile(
+                  autofocus: takeFirst(),
+                  icon: Icons.live_tv_rounded,
+                  label: 'قنوات مباشرة',
+                  onTap: () => _go(const LivePage()),
+                ),
+                const SizedBox(height: 8),
                 if (tmdb) ...[
                   const _SectionTitle('مختارات'),
                   _Tile(
@@ -318,6 +327,27 @@ class _SideMenuState extends State<_SideMenu> {
                         ),
                     ]),
                   ],
+                FutureBuilder<List<(int, String, int, bool)>>(
+                  future: MdbLists.instance.lists(),
+                  builder: (_, l) {
+                    final lists = l.data ?? const [];
+                    if (lists.isEmpty) return const SizedBox();
+                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const SizedBox(height: 18),
+                      const _SectionTitle('قوائم MDBList'),
+                      for (final (id, name, count, mine) in lists)
+                        _Tile(
+                          icon: mine ? Icons.bookmark_rounded : Icons.public_rounded,
+                          label: count > 0 ? '$name ($count)' : name,
+                          onTap: () => _go(CollectionPage(
+                            title: name,
+                            type: 'movie',
+                            load: () => MdbLists.instance.items(id),
+                          )),
+                        ),
+                    ]);
+                  },
+                ),
               ]);
             },
           ),
