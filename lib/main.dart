@@ -12,6 +12,7 @@ import 'data/profiles.dart';
 import 'data/sync_service.dart';
 import 'api/trakt.dart';
 import 'ui/home_page.dart';
+import 'ui/screensaver.dart';
 import 'ui/tv_pointer.dart';
 import 'ui/widgets.dart';
 
@@ -171,7 +172,7 @@ class WaleedTvApp extends StatelessWidget {
       builder: (context, child) => _EdgeSwipeBack(
         navigator: _nav,
         child: Stack(children: [
-          TvPointerOverlay(child: child ?? const SizedBox()),
+          IdleWatcher(navigator: _nav, child: TvPointerOverlay(child: child ?? const SizedBox())),
           if (Platform.isIOS) const _FloatingBack(),
         ]),
       ),

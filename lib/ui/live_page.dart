@@ -7,6 +7,7 @@ import '../api/live_tv.dart';
 import '../data/settings_store.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
+import 'screensaver.dart';
 
 /// Live channels from your M3U playlist, grouped by category.
 class LivePage extends StatefulWidget {
@@ -130,6 +131,7 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
   @override
   void initState() {
     super.initState();
+    Screensaver.hold();
     _play();
   }
 
@@ -143,6 +145,7 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
 
   @override
   void dispose() {
+    Screensaver.release();
     _player.dispose();
     super.dispose();
   }

@@ -18,6 +18,7 @@ import '../data/smart_store.dart';
 import '../api/aniskip.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
+import 'screensaver.dart';
 
 /// TV-first player.
 /// Hidden controls: OK = play/pause, ←/→ = scrub (accelerates while held),
@@ -114,6 +115,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    Screensaver.hold();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     TvPointer.instance.suspend();
     _start();
@@ -792,6 +794,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    Screensaver.release();
     _save();
     SmartStore.instance.report(widget.stream.title,
         stalls: _stalls, minutes: _watch.elapsed.inSeconds / 60);

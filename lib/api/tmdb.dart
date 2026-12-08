@@ -139,10 +139,10 @@ class Tmdb {
       ..sort((a, b) => '${a['release_date'] ?? '9999'}'.compareTo('${b['release_date'] ?? '9999'}'));
     final out = <MetaItem>[];
     for (final p in parts) {
-      final imdbId = await imdbId('movie', (p['id'] as num).toInt());
-      if (imdbId == null) continue;
+      final tt = await imdbId('movie', (p['id'] as num).toInt());
+      if (tt == null) continue;
       out.add(MetaItem(
-        id: imdbId,
+        id: tt,
         type: 'movie',
         name: '${p['title'] ?? ''}',
         poster: p['poster_path'] == null ? null : '$img/w342${p['poster_path']}',

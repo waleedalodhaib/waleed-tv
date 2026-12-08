@@ -6,6 +6,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../api/models.dart';
 import '../api/trailer.dart';
 import 'widgets.dart';
+import 'screensaver.dart';
 
 /// Full-screen trailer with sound. OK pauses, Back closes.
 class TrailerPage extends StatefulWidget {
@@ -27,6 +28,7 @@ class _TrailerPageState extends State<TrailerPage> {
   @override
   void initState() {
     super.initState();
+    Screensaver.hold();
     _start();
     _player.stream.completed.listen((done) {
       if (done && mounted) Navigator.of(context).maybePop();
@@ -46,6 +48,7 @@ class _TrailerPageState extends State<TrailerPage> {
 
   @override
   void dispose() {
+    Screensaver.release();
     _player.dispose();
     super.dispose();
   }

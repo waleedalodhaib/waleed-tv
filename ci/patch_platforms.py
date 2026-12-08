@@ -15,6 +15,9 @@ m = manifest.read_text()
 features = (
     '    <uses-permission android:name="android.permission.INTERNET"/>\n'
     '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
+    '    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
+    '    <uses-feature android:name="android.hardware.microphone" android:required="false"/>\n'
+    '    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>\n'
     '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
     '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
 )
@@ -50,6 +53,10 @@ extra = """	<key>NSAppTransportSecurity</key>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>للبحث بالصوت</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>لتحويل كلامك إلى نص في البحث</string>
 """
 if "NSAppTransportSecurity" not in p:
     idx = p.rfind("</dict>")

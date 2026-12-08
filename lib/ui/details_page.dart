@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
@@ -13,6 +15,8 @@ import 'trailer_page.dart';
 import 'browse_page.dart';
 import 'side_menu.dart' show FutureRow;
 import '../api/tmdb.dart';
+import '../data/downloads.dart';
+import 'downloads_page.dart';
 
 class DetailsPage extends StatefulWidget {
   final String type;
@@ -46,6 +50,8 @@ class _DetailsPageState extends State<DetailsPage> {
         RadialAction(Icons.play_arrow_rounded, 'شغّل الحلقة', () async => _play(m, video: e)),
         RadialAction(Icons.list_rounded, 'اختيار رابط بنفسي',
             () async => _play(m, video: e, list: true)),
+        if (Platform.isIOS)
+          RadialAction(Icons.download_rounded, 'تنزيل الحلقة', () async => _download(m, e)),
         RadialAction(
           watched ? Icons.visibility_off_outlined : Icons.visibility_outlined,
           watched ? 'علّمها كغير مُشاهَدة' : 'علّمها كمُشاهَدة',
@@ -77,6 +83,23 @@ class _DetailsPageState extends State<DetailsPage> {
       if (mounted) setState(() => _fav = v);
     });
     _loadProgress();
+  }
+
+  Future<void> _download(MetaItem m, Episode? e) async {
+    final msg = ScaffoldMessenger.of(context);
+    msg.showSnackBar(const SnackBar(content: Text('أجهّز التنزيل…')));
+    final err = await Downloads.instance.start(m, widget.type, e, Playback.label(e));
+    msg.hideCurrentSnackBar();
+    msg.showSnackBar(SnackBar(
+      content: Text(err ?? 'بدأ التنزيل. تابعه من القائمة ← التنزيلات'),
+      action: err == null
+          ? SnackBarAction(
+              label: 'التنزيلات',
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadsPage())),
+            )
+          : null,
+    ));
   }
 
   void _play(MetaItem m, {Episode? video, bool list = false}) =>
@@ -208,6 +231,12 @@ class _DetailsPageState extends State<DetailsPage> {
                         icon: Icons.list,
                         label: 'كل الروابط',
                         onTap: () => _play(m, list: true),
+                      ),
+                    if (Platform.isIOS && !isSeries)
+                      _Button(
+                        icon: Icons.download_rounded,
+                        label: 'تنزيل',
+                        onTap: () => _download(m, null),
                       ),
                     _Button(
                       icon: Icons.movie_outlined,

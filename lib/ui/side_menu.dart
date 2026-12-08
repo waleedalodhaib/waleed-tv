@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +11,7 @@ import '../api/tmdb.dart';
 import '../api/trakt.dart';
 import '../data/profiles.dart';
 import 'browse_page.dart';
+import 'downloads_page.dart';
 import 'live_page.dart';
 import 'playback.dart';
 import 'profiles_page.dart';
@@ -140,6 +143,7 @@ class _RailState extends State<_Rail> {
       (Icons.local_fire_department_rounded, 'جديد ورائج', () => const NewHotPage()),
       (Icons.bookmark_rounded, 'قائمتي', () => const MyListPage()),
       (Icons.live_tv_rounded, 'قنوات مباشرة', () => const LivePage()),
+      if (Platform.isIOS) (Icons.download_rounded, 'التنزيلات', () => const DownloadsPage()),
       (Icons.grid_view_rounded, 'التصنيفات', () => const CategoriesPage()),
     ];
     return Focus(
