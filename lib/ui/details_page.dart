@@ -11,6 +11,7 @@ import '../api/translate.dart';
 import 'widgets.dart';
 import 'trailer_page.dart';
 import 'browse_page.dart';
+import 'side_menu.dart' show FutureRow;
 import '../api/tmdb.dart';
 
 class DetailsPage extends StatefulWidget {
@@ -27,6 +28,7 @@ class _DetailsPageState extends State<DetailsPage> {
   int? _season;
 
   bool _fav = false;
+  int _tab = 0;
   Map<String, Progress> _progress = const {};
 
   Future<void> _loadProgress() async {
@@ -222,7 +224,13 @@ class _DetailsPageState extends State<DetailsPage> {
                       },
                     ),
                   ]),
-                  if (isSeries) ...[
+                  const SizedBox(height: 30),
+                  _DetailTabs(
+                    tabs: [if (isSeries) 'الحلقات', 'مشابه', 'التفاصيل'],
+                    selected: _tab,
+                    onSelect: (i) => setState(() => _tab = i),
+                  ),
+                  if (isSeries && _tab == 0) ...[
                     const SizedBox(height: 28),
                     SizedBox(
                       height: 50,
@@ -323,8 +331,19 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                       ),
                   ],
-                  if (m.id.startsWith('tt')) _CastRow(imdb: m.id, type: widget.type),
-                  if (m.genres.isNotEmpty) _MoreLikeThis(type: widget.type, genre: m.genres.first, exclude: m.id),
+                  if (_tab == (isSeries ? 1 : 0)) ...[
+                    if (!isSeries && m.id.startsWith('tt')) _CollectionRow(imdb: m.id),
+                    if (m.id.startsWith('tt'))
+                      FutureRow('مقترح لك', isSeries ? 'series' : 'movie',
+                          () => Tmdb.instance.recommendations(m.id, widget.type),
+                          key: ValueKey('rec${m.id}')),
+                    if (m.genres.isNotEmpty)
+                      _MoreLikeThis(type: widget.type, genre: m.genres.first, exclude: m.id),
+                  ],
+                  if (_tab == (isSeries ? 2 : 1)) ...[
+                    _InfoBlock(meta: m),
+                    if (m.id.startsWith('tt')) _CastRow(imdb: m.id, type: widget.type),
+                  ],
                 ],
               ),
             ],
@@ -444,4 +463,117 @@ class _CastRow extends StatelessWidget {
           ]);
         },
       );
+}
+
+
+/// Netflix-style tabs: moving onto a tab shows it.
+class _DetailTabs extends StatelessWidget {
+  final List<String> tabs;
+  final int selected;
+  final ValueChanged<int> onSelect;
+  const _DetailTabs({required this.tabs, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 6, children: [
+          for (var i = 0; i < tabs.length; i++)
+            TvFocusable(
+              focusScale: 1.0,
+              radius: const BorderRadius.all(Radius.circular(12)),
+              onFocus: (f) {
+                if (f && i != selected) onSelect(i);
+              },
+              onTap: () => onSelect(i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(tabs[i],
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: i == selected ? FontWeight.w900 : FontWeight.w600,
+                        color: i == selected ? Colors.white : Colors.white54,
+                      )),
+                  const SizedBox(height: 6),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 3,
+                    width: i == selected ? 34 : 0,
+                    decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ]),
+              ),
+            ),
+        ]),
+        Container(height: 1, color: Colors.white10, margin: const EdgeInsets.only(bottom: 8)),
+      ]);
+}
+
+/// The movie's film series, in release order.
+class _CollectionRow extends StatelessWidget {
+  final String imdb;
+  const _CollectionRow({required this.imdb});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<(String, List<MetaItem>)?>(
+        future: Tmdb.instance.collection(imdb),
+        builder: (context, snap) {
+          final c = snap.data;
+          if (c == null) return const SizedBox();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            RowTitle('السلسلة · ${c.$1}'),
+            PosterRow(
+              count: c.$2.length,
+              builder: (i) {
+                final p = posterFor(context, c.$2[i], 'movie');
+                return Stack(children: [
+                  p,
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: c.$2[i].id == imdb ? kAccent : Colors.black87,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text('${i + 1}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: c.$2[i].id == imdb ? Colors.black : Colors.white,
+                          )),
+                    ),
+                  ),
+                ]);
+              },
+            ),
+          ]);
+        },
+      );
+}
+
+class _InfoBlock extends StatelessWidget {
+  final MetaItem meta;
+  const _InfoBlock({required this.meta});
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <(String, String)>[
+      if (meta.releaseInfo != null && meta.releaseInfo!.isNotEmpty) ('السنة', meta.releaseInfo!),
+      if (meta.genres.isNotEmpty) ('النوع', meta.genres.map(genreLabel).join('، ')),
+      if (meta.imdbRating != null) ('تقييم IMDb', meta.imdbRating!),
+      if (meta.videos.isNotEmpty)
+        ('عدد الحلقات', '${meta.videos.where((v) => v.season > 0).length}'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Wrap(spacing: 34, runSpacing: 14, children: [
+        for (final (k, v) in rows)
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(k, style: const TextStyle(color: Colors.white54, fontSize: 13)),
+            const SizedBox(height: 4),
+            Text(v, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          ]),
+      ]),
+    );
+  }
 }

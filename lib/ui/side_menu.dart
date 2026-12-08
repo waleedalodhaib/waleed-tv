@@ -78,6 +78,11 @@ class _Lists {
   ];
 }
 
+/// Public helpers for the home screen rows.
+Future<List<MetaItem>> platformTitles(String ids) => _Lists.platform(ids);
+Future<List<MetaItem>> languageTitles(String code) =>
+    _Lists.both({'with_original_language': code, 'sort_by': 'popularity.desc', 'vote_count.gte': '10'});
+
 // ===================================================================
 // The rail (Netflix / Shahid style), opened from the right edge
 // ===================================================================
@@ -333,23 +338,23 @@ class _RowsPage extends StatelessWidget {
             ),
           ...extra,
           for (var i = 0; i < rows.length; i++)
-            _FutureRow(rows[i].$1, rows[i].$2, rows[i].$3, first: i == 0 && extra.isEmpty),
+            FutureRow(rows[i].$1, rows[i].$2, rows[i].$3, first: i == 0 && extra.isEmpty),
         ]),
       ),
     );
   }
 }
 
-class _FutureRow extends StatefulWidget {
+class FutureRow extends StatefulWidget {
   final String title, type;
   final Future<List<MetaItem>> Function() load;
   final bool first;
-  const _FutureRow(this.title, this.type, this.load, {this.first = false});
+  const FutureRow(this.title, this.type, this.load, {super.key, this.first = false});
   @override
-  State<_FutureRow> createState() => _FutureRowState();
+  State<FutureRow> createState() => FutureRowState();
 }
 
-class _FutureRowState extends State<_FutureRow> {
+class FutureRowState extends State<FutureRow> {
   late final Future<List<MetaItem>> _items = widget.load();
 
   @override

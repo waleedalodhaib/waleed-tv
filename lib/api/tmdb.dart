@@ -110,6 +110,49 @@ class Tmdb {
     });
   }
 
+  Future<(String, int)?> _tmdbId(String imdb, String type) async {
+    final f = await get('/find/$imdb', {'external_source': 'imdb_id'}, 'en-US');
+    final movie = (f?['movie_results'] as List?) ?? const [];
+    final tv = (f?['tv_results'] as List?) ?? const [];
+    if (type == 'movie' && movie.isNotEmpty) return ('movie', (movie.first['id'] as num).toInt());
+    if (tv.isNotEmpty) return ('tv', (tv.first['id'] as num).toInt());
+    if (movie.isNotEmpty) return ('movie', (movie.first['id'] as num).toInt());
+    return null;
+  }
+
+  /// "Because you watched …": TMDB recommendations for a title.
+  Future<List<MetaItem>> recommendations(String imdb, String type) async {
+    final t = await _tmdbId(imdb, type);
+    if (t == null) return const [];
+    return list(t.$1, '/${t.$1}/${t.$2}/recommendations');
+  }
+
+  /// The film series a movie belongs to (e.g. all Harry Potter films), in order.
+  Future<(String, List<MetaItem>)?> collection(String imdb) async {
+    final t = await _tmdbId(imdb, 'movie');
+    if (t == null || t.$1 != 'movie') return null;
+    final m = await get('/movie/${t.$2}');
+    final c = m?['belongs_to_collection'];
+    if (c is! Map) return null;
+    final col = await get('/collection/${c['id']}');
+    final parts = ((col?['parts'] as List?) ?? const []).whereType<Map>().toList()
+      ..sort((a, b) => '${a['release_date'] ?? '9999'}'.compareTo('${b['release_date'] ?? '9999'}'));
+    final out = <MetaItem>[];
+    for (final p in parts) {
+      final imdbId = await imdbId('movie', (p['id'] as num).toInt());
+      if (imdbId == null) continue;
+      out.add(MetaItem(
+        id: imdbId,
+        type: 'movie',
+        name: '${p['title'] ?? ''}',
+        poster: p['poster_path'] == null ? null : '$img/w342${p['poster_path']}',
+        background: p['backdrop_path'] == null ? null : '$img/w1280${p['backdrop_path']}',
+        releaseInfo: '${p['release_date'] ?? ''}'.split('-').first,
+      ));
+    }
+    return out.length < 2 ? null : ('${col?['name'] ?? c['name'] ?? ''}', out);
+  }
+
   /// YouTube trailer ids for an IMDb title (Arabic first, then English).
   Future<List<String>> trailers(String imdb, String type) async {
     final f = await get('/find/$imdb', {'external_source': 'imdb_id'}, 'en-US');

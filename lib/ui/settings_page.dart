@@ -29,6 +29,9 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoplay = true;
   bool _autoNext = true;
   bool _heroTrailers = true;
+  double _subSize = 44;
+  int _subColor = 0xFFFFFFFF;
+  bool _subBg = false;
   final _m3uCtrl = TextEditingController();
   String? _syncCode;
   String _audio = 'eng';
@@ -66,6 +69,16 @@ class _SettingsPageState extends State<SettingsPage> {
       final a = await SettingsStore.instance.autoplay();
       final n = await SettingsStore.instance.autoNext();
       final ht = await SettingsStore.instance.heroTrailers();
+      final ss = await SettingsStore.instance.subSize();
+      final sc = await SettingsStore.instance.subColor();
+      final sb = await SettingsStore.instance.subBackground();
+      if (mounted) {
+        setState(() {
+          _subSize = ss;
+          _subColor = sc;
+          _subBg = sb;
+        });
+      }
       final au = await SettingsStore.instance.audioLang();
       _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
       _subdlCtrl.text = await SettingsStore.instance.subdlKey() ?? '';
@@ -446,6 +459,60 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
               ),
               _Section(
+                icon: Icons.format_size_rounded,
+                title: 'شكل الترجمة',
+                children: [
+                  // Live preview
+                  Container(
+                    height: 120,
+                    alignment: Alignment.bottomCenter,
+                    padding: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: const LinearGradient(colors: [Color(0xFF334155), Color(0xFF0F172A)]),
+                    ),
+                    child: Text('هذا شكل الترجمة أثناء المشاهدة',
+                        style: TextStyle(
+                          fontSize: _subSize * 0.55,
+                          fontWeight: FontWeight.w600,
+                          color: Color(_subColor),
+                          backgroundColor: _subBg ? const Color(0xAA000000) : Colors.transparent,
+                          shadows: _subBg ? null : const [Shadow(color: Colors.black, blurRadius: 6)],
+                        )),
+                  ),
+                  const SizedBox(height: 16),
+                  _hint('الحجم'),
+                  _Pills<double>(
+                    value: _subSize,
+                    options: const [(34, 'صغير'), (44, 'متوسط'), (56, 'كبير'), (70, 'كبير جدًا')],
+                    onChanged: (v) {
+                      setState(() => _subSize = v);
+                      SettingsStore.instance.setSubSize(v);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _hint('اللون'),
+                  _Pills<int>(
+                    value: _subColor,
+                    options: const [(0xFFFFFFFF, 'أبيض'), (0xFFFDE047, 'أصفر'), (0xFF7DD3FC, 'سماوي')],
+                    onChanged: (v) {
+                      setState(() => _subColor = v);
+                      SettingsStore.instance.setSubColor(v);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _Toggle(
+                    title: 'خلفية سوداء خلف الكلام',
+                    subtitle: 'أوضح على المشاهد الفاتحة',
+                    value: _subBg,
+                    onChanged: (v) {
+                      setState(() => _subBg = v);
+                      SettingsStore.instance.setSubBackground(v);
+                    },
+                  ),
+                ],
+              ),
+              _Section(
                 icon: Icons.translate_rounded,
                 title: 'الوصف العربي',
                 children: [
@@ -762,7 +829,7 @@ class _SettingsLayout extends StatefulWidget {
 
 class _SettingsLayoutState extends State<_SettingsLayout> {
   static const _order = [
-    'الملفات والمزامنة', 'الإضافات', 'التشغيل', 'Trakt', 'المؤشر', 'التحديثات',
+    'الملفات والمزامنة', 'الإضافات', 'التشغيل', 'شكل الترجمة', 'Trakt', 'المؤشر', 'التحديثات',
   ];
   // Everything that needs a key or a link lives together under "الإضافات".
   static const _addons = [

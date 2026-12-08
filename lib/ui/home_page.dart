@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import '../api/translate.dart';
 import 'search_page.dart';
 import 'trailer_page.dart';
 import '../api/trailer.dart';
+import '../api/tmdb.dart';
 import '../api/new_episodes.dart';
 import '../data/profiles.dart';
 import '../data/sync_service.dart';
@@ -140,6 +142,8 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
+      extendBody: true,
+      bottomNavigationBar: Platform.isIOS ? _PhoneTabBar(onChanged: _loadContinue) : null,
       body: Focus(
         onKeyEvent: _edgeKey,
         child: AmbientBackground(
@@ -149,7 +153,7 @@ class _HomePageState extends State<HomePage> {
           builder: (context, snap) {
             final rows = snap.data ?? const [];
             return ListView(
-              padding: const EdgeInsets.only(bottom: 60),
+              padding: EdgeInsets.only(bottom: Platform.isIOS ? 120 : 60),
               children: [
                 FutureBuilder<List<MetaItem>>(
                   future: _featured,
@@ -258,6 +262,7 @@ class _HomePageState extends State<HomePage> {
                     padding: EdgeInsets.all(60),
                     child: Center(child: CircularProgressIndicator(color: kAccent)),
                   ),
+                if (!Profiles.instance.current.value.kids) _SmartRows(lastWatched: _continue.firstOrNull),
                 if (Profiles.instance.current.value.kids)
                   for (final r in rows)
                     for (final g in const ['Animation', 'Family'])
@@ -507,7 +512,8 @@ class _HeroState extends State<_Hero> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(40, 18, 40, 0),
               child: Row(children: [
-                TvFocusable(
+                if (!Platform.isIOS) TvFocusable(
+                  focusNode: _navNode,
                   onKey: _navKey,
                   radius: const BorderRadius.all(Radius.circular(30)),
                   focusScale: 1.1,
@@ -519,35 +525,13 @@ class _HeroState extends State<_Hero> {
                   ),
                 ),
                 const SizedBox(width: 16),
-                if (MediaQuery.sizeOf(context).width > 700) ...[
+                ...[
                   const Text('Waleed',
                       style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
                   const Text(' TV',
                       style: TextStyle(
                           fontSize: 26, fontWeight: FontWeight.w900, color: kAccent, letterSpacing: -0.5)),
                 ],
-                const SizedBox(width: 18),
-                // Tabs scroll sideways when the screen is narrow (iPhone).
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    child: Row(children: [
-                      _NavText('أفلام', () => widget.onPage(const BrowsePage(type: 'movie')),
-                          focusNode: _navNode, onKey: _navKey),
-                      _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series')),
-                          onKey: _navKey),
-                      _NavText('عربي', () => widget.onPage(const LanguagePage.arabic()), onKey: _navKey),
-                      _NavText('تركي', () => widget.onPage(const LanguagePage.turkish()), onKey: _navKey),
-                      _NavText('أنمي', () => widget.onPage(const AnimePage()), onKey: _navKey),
-                      _NavText('جديد ورائج', () => widget.onPage(const NewHotPage()), onKey: _navKey),
-                      _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
-                      _NavText('التصنيفات', () => widget.onPage(const CategoriesPage()), onKey: _navKey),
-                    ]),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch, onKey: _navKey),
               ]),
             ),
           ),
@@ -697,5 +681,87 @@ class _NavText extends StatelessWidget {
             child: Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
           ),
         ),
+      );
+}
+
+
+/// iPhone/iPad bottom bar (Netflix / Shahid mobile style).
+class _PhoneTabBar extends StatelessWidget {
+  final VoidCallback onChanged;
+  const _PhoneTabBar({required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    Future<void> go(Widget page) async {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+      onChanged();
+    }
+
+    final items = <(IconData, String, VoidCallback)>[
+      (Icons.home_rounded, 'الرئيسية', () {}),
+      (Icons.local_fire_department_rounded, 'جديد ورائج', () => go(const NewHotPage())),
+      (Icons.search_rounded, 'بحث', () => go(const SearchPage())),
+      (Icons.bookmark_rounded, 'قائمتي', () => go(const MyListPage())),
+      (Icons.menu_rounded, 'المزيد', () => showSideMenu(context).then((_) => onChanged())),
+    ];
+    return Container(
+      padding: EdgeInsets.only(top: 8, bottom: 6 + MediaQuery.viewPaddingOf(context).bottom),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [Color(0xF5080B12), Color(0xE6080B12), Color(0x00080B12)],
+          stops: [0, 0.6, 1],
+        ),
+      ),
+      child: Row(children: [
+        for (var i = 0; i < items.length; i++)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: items[i].$3,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(items[i].$1, size: 25, color: i == 0 ? Colors.white : Colors.white60),
+                  const SizedBox(height: 3),
+                  Text(items[i].$2,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
+                        color: i == 0 ? Colors.white : Colors.white60,
+                      )),
+                ]),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+
+/// Netflix-style personal rows: "because you watched", platforms, Arabic, Turkish.
+class _SmartRows extends StatelessWidget {
+  final Progress? lastWatched;
+  const _SmartRows({this.lastWatched});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+        future: Tmdb.instance.hasKey(),
+        builder: (context, k) {
+          if (k.data != true) return const SizedBox();
+          final p = lastWatched;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (p != null && p.metaId.startsWith('tt'))
+              FutureRow('لأنك شاهدت ${p.name}', p.type == 'movie' ? 'movie' : 'series',
+                  () => Tmdb.instance.recommendations(p.metaId, p.type),
+                  key: ValueKey('byw${p.metaId}')),
+            FutureRow('الأشهر على Netflix', 'movie', () => platformTitles('8')),
+            FutureRow('الأشهر على شاهد', 'movie', () => platformTitles('1715')),
+            FutureRow('عربي', 'series', () => languageTitles('ar')),
+            FutureRow('تركي', 'series', () => languageTitles('tr')),
+          ]);
+        },
       );
 }

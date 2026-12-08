@@ -92,6 +92,11 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _startedPlaying = false;
   final _watch = Stopwatch();
 
+  // Subtitle look (from settings).
+  double _subSize = 44;
+  int _subColor = 0xFFFFFFFF;
+  bool _subBg = false;
+
   Map<String, dynamic> get _seriesPrefs => SmartStore.instance.series(widget.meta.id);
 
   List<SubtitleItem> _extSubs = const [];
@@ -168,6 +173,16 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) setState(() => _audioLabel = _audioName(t.audio));
     }));
     _autoNextPref = await SettingsStore.instance.autoNext();
+    final ss = await SettingsStore.instance.subSize();
+    final sc = await SettingsStore.instance.subColor();
+    final sb = await SettingsStore.instance.subBackground();
+    if (mounted) {
+      setState(() {
+        _subSize = ss;
+        _subColor = sc;
+        _subBg = sb;
+      });
+    }
     _subscriptions.add(_player.stream.buffering.listen((b) {
       if (!_startedPlaying) return;
       if (b) {
@@ -814,7 +829,27 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Video(controller: _video, controls: NoVideoControls),
+              Video(
+                controller: _video,
+                controls: NoVideoControls,
+                subtitleViewConfiguration: SubtitleViewConfiguration(
+                  style: TextStyle(
+                    fontSize: _subSize,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    color: Color(_subColor),
+                    backgroundColor: _subBg ? const Color(0xAA000000) : Colors.transparent,
+                    shadows: _subBg
+                        ? null
+                        : const [
+                            Shadow(color: Colors.black, blurRadius: 6),
+                            Shadow(color: Colors.black, offset: Offset(1.5, 1.5), blurRadius: 2),
+                          ],
+                  ),
+                  textAlign: TextAlign.center,
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+                ),
+              ),
               StreamBuilder<bool>(
                 stream: _player.stream.buffering,
                 builder: (_, s) => (s.data ?? true)

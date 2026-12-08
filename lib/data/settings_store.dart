@@ -77,6 +77,14 @@ class SettingsStore {
   Future<void> setAutoNext(bool v) async =>
       (await SharedPreferences.getInstance()).setBool(_autonext, v);
 
+  // Subtitle look
+  Future<double> subSize() async => (await SharedPreferences.getInstance()).getDouble('sub_size') ?? 44;
+  Future<void> setSubSize(double v) async => (await SharedPreferences.getInstance()).setDouble('sub_size', v);
+  Future<int> subColor() async => (await SharedPreferences.getInstance()).getInt('sub_color') ?? 0xFFFFFFFF;
+  Future<void> setSubColor(int v) async => (await SharedPreferences.getInstance()).setInt('sub_color', v);
+  Future<bool> subBackground() async => (await SharedPreferences.getInstance()).getBool('sub_bg') ?? false;
+  Future<void> setSubBackground(bool v) async => (await SharedPreferences.getInstance()).setBool('sub_bg', v);
+
   Future<bool> heroTrailers() async =>
       (await SharedPreferences.getInstance()).getBool('pref_hero_trailers') ?? true;
   Future<void> setHeroTrailers(bool v) async =>
