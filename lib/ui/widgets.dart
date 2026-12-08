@@ -17,7 +17,8 @@ final ambientBackdrop = ValueNotifier<String?>(null);
 
 class AmbientBackground extends StatelessWidget {
   final Widget child;
-  const AmbientBackground({super.key, required this.child});
+  final bool safe; // keep content clear of the Dynamic Island / corners
+  const AmbientBackground({super.key, required this.child, this.safe = true});
 
   @override
   Widget build(BuildContext context) {
@@ -42,9 +43,15 @@ class AmbientBackground extends StatelessWidget {
           ),
         ),
       ),
-      child,
+      safe ? SafeArea(bottom: false, child: child) : child,
     ]);
   }
+}
+
+/// Horizontal content inset: 40 plus whatever the screen edge needs.
+EdgeInsets rowPadding(BuildContext context, double vertical) {
+  final vp = MediaQuery.viewPaddingOf(context);
+  return EdgeInsets.fromLTRB(40 + vp.left, vertical, 40 + vp.right, vertical);
 }
 
 /// After a press-and-hold opens a menu, the remote keeps sending OK while the
@@ -530,7 +537,7 @@ class RowTitle extends StatelessWidget {
   const RowTitle(this.text, {super.key});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(40, 26, 40, 6),
+        padding: rowPadding(context, 0).copyWith(top: 26, bottom: 6),
         child: Row(children: [
           Container(
             width: 4,

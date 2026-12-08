@@ -77,7 +77,7 @@ class PosterRow extends StatelessWidget {
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
-          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+          padding: rowPadding(context, 16),
           itemCount: count,
           separatorBuilder: (_, __) => const SizedBox(width: 20),
           itemBuilder: (_, i) => builder(i),

@@ -823,8 +823,8 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
               if (_aniSkip.isNotEmpty && _zone == _Zone.hidden)
                 Positioned(
-                  left: 40,
-                  bottom: 60,
+                  left: 40 + MediaQuery.viewPaddingOf(context).left,
+                  bottom: 60 + MediaQuery.viewPaddingOf(context).bottom,
                   child: StreamBuilder<Duration>(
                     stream: _player.stream.position,
                     builder: (_, __) {
@@ -848,8 +848,8 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               if (_countdown != null && _next != null)
                 Positioned(
-                  left: 40,
-                  bottom: 60,
+                  left: 40 + MediaQuery.viewPaddingOf(context).left,
+                  bottom: 60 + MediaQuery.viewPaddingOf(context).bottom,
                   child: _NextCard(
                     seconds: _countdown!,
                     label: Playback.label(_next) ?? '',
@@ -874,7 +874,9 @@ class _PlayerPageState extends State<PlayerPage> {
                 duration: const Duration(milliseconds: 220),
                 child: IgnorePointer(
                   ignoring: _zone == _Zone.hidden,
-                  child: Directionality(textDirection: TextDirection.ltr, child: _overlay()),
+                  child: SafeArea(
+                    child: Directionality(textDirection: TextDirection.ltr, child: _overlay()),
+                  ),
                 ),
               ),
             ],

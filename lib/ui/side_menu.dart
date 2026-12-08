@@ -134,7 +134,12 @@ class _SideMenuState extends State<_SideMenu> {
         child: Container(
           width: 440,
           height: h,
-          margin: const EdgeInsets.fromLTRB(0, 16, 16, 16),
+          margin: EdgeInsets.fromLTRB(
+            0,
+            16 + MediaQuery.viewPaddingOf(context).top,
+            16 + MediaQuery.viewPaddingOf(context).right,
+            16 + MediaQuery.viewPaddingOf(context).bottom,
+          ),
           decoration: BoxDecoration(
             color: const Color(0xF20D1422),
             borderRadius: BorderRadius.circular(28),

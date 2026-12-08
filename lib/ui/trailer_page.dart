@@ -76,8 +76,8 @@ class _TrailerPageState extends State<TrailerPage> {
             if (_error != null)
               Center(child: Text(_error!, style: const TextStyle(fontSize: 20))),
             Positioned(
-              top: 24,
-              right: 32,
+              top: 24 + MediaQuery.viewPaddingOf(context).top,
+              right: 32 + MediaQuery.viewPaddingOf(context).right,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(

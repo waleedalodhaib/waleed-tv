@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -67,8 +65,7 @@ class WaleedTvApp extends StatelessWidget {
       // rounded corners and the home bar (TV boxes have no such insets).
       builder: (context, child) {
         final app = TvPointerOverlay(child: child ?? const SizedBox());
-        if (!Platform.isIOS) return app;
-        return ColoredBox(color: Colors.black, child: SafeArea(child: app));
+        return app; // pages keep their own content clear of the Dynamic Island
       },
       home: const HomePage(),
     );

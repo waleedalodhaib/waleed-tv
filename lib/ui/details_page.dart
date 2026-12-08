@@ -148,7 +148,12 @@ class _DetailsPageState extends State<DetailsPage> {
                 ),
               ),
               ListView(
-                padding: const EdgeInsets.fromLTRB(48, 70, 48, 48),
+                padding: EdgeInsets.fromLTRB(
+                  48 + MediaQuery.viewPaddingOf(context).left,
+                  70 + MediaQuery.viewPaddingOf(context).top,
+                  48 + MediaQuery.viewPaddingOf(context).right,
+                  48 + MediaQuery.viewPaddingOf(context).bottom,
+                ),
                 children: [
                   if (m.logo != null)
                     Align(

@@ -134,6 +134,7 @@ class _HomePageState extends State<HomePage> {
       body: Focus(
         onKeyEvent: _edgeKey,
         child: AmbientBackground(
+        safe: false, // banner art runs edge to edge; content is inset below
         child: FutureBuilder<List<(Addon, CatalogDef)>>(
           future: _catalogs,
           builder: (context, snap) {
@@ -167,7 +168,7 @@ class _HomePageState extends State<HomePage> {
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       clipBehavior: Clip.none,
-                      padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 14),
+                      padding: rowPadding(context, 14),
                       itemCount: _continue.length,
                       separatorBuilder: (_, __) => const SizedBox(width: 20),
                       itemBuilder: (_, i) {
@@ -202,7 +203,7 @@ class _HomePageState extends State<HomePage> {
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           clipBehavior: Clip.none,
-                          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 14),
+                          padding: rowPadding(context, 14),
                           itemCount: list.length,
                           separatorBuilder: (_, __) => const SizedBox(width: 20),
                           itemBuilder: (_, i) {
@@ -510,7 +511,7 @@ class _HeroState extends State<_Hero> {
         // Info
         if (m != null)
           Positioned(
-            right: 40,
+            right: 40 + MediaQuery.viewPaddingOf(context).right,
             left: MediaQuery.of(context).size.width * 0.38,
             bottom: 40,
             child: AnimatedSwitcher(
