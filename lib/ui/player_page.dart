@@ -333,7 +333,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<bool> _useSubdl(SubdlItem s, {bool quiet = false}) async {
     if (_seriesPrefs['subOff'] == true) SmartStore.instance.setSeries(widget.meta.id, 'subOff', null);
     final (season, episode) = _se;
-    var text = await Subdl.fetchText(s, season: season, episode: episode);
+    final text = await Subdl.fetchText(s, season: season, episode: episode);
     if (text == null) {
       if (mounted && !quiet) {
         ScaffoldMessenger.of(context)
@@ -342,20 +342,21 @@ class _PlayerPageState extends State<PlayerPage> {
       return false;
     }
     var synced = false;
+    String body = text;
     final ref = await _reference();
     if (ref != null) {
       try {
         // Off the UI thread so playback stays smooth.
-        final fit = await compute(alignSubtitles, [SubAlign.starts(text), ref]);
+        final fit = await compute(alignSubtitles, [SubAlign.starts(body), ref]);
         if (fit != null) {
-          text = SubAlign.apply(text, fit.$1, fit.$2);
+          body = SubAlign.apply(body, fit.$1, fit.$2);
           synced = true;
         }
       } catch (_) {
         // If syncing fails, still show the subtitle as it is.
       }
     }
-    await _player.setSubtitleTrack(SubtitleTrack.data(text, title: s.label, language: s.lang));
+    await _player.setSubtitleTrack(SubtitleTrack.data(body, title: s.label, language: s.lang));
     if (mounted) {
       setState(() => _subLabel =
           '${s.label.replaceFirst('SubDL · ', '')}${synced ? ' · مضبوطة تلقائيًا' : ''}');
