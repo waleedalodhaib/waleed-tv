@@ -147,9 +147,9 @@ class WaleedTvApp extends StatelessWidget {
         useMaterial3: true,
         // iPhone/iPad: the native iOS slide, so swiping back drags the page
         // with your finger and shows the previous one underneath.
-        pageTransitionsTheme: const PageTransitionsTheme(builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        pageTransitionsTheme: PageTransitionsTheme(builders: {
+          TargetPlatform.android: const FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: const CupertinoPageTransitionsBuilder(),
         }),
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF080B12),
