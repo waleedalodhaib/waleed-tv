@@ -73,17 +73,39 @@ final _canPop = _CanPopObserver();
 /// Tracks whether there is a page to go back to.
 class _CanPopObserver extends NavigatorObserver {
   final can = ValueNotifier<bool>(false);
+  final _pages = <Route>[];
   void _update() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        can.value = _nav.currentState?.canPop() ?? false;
+        // Only real pages count; a menu, sheet or dialog on top hides the arrow.
+        can.value = _pages.length > 1 && _pages.last is PageRoute;
       });
   @override
-  void didPush(Route route, Route? previousRoute) => _update();
+  void didPush(Route route, Route? previousRoute) {
+    _pages.add(route);
+    _update();
+  }
+
   @override
-  void didPop(Route route, Route? previousRoute) => _update();
+  void didPop(Route route, Route? previousRoute) {
+    _pages.remove(route);
+    _update();
+  }
+
   @override
-  void didRemove(Route route, Route? previousRoute) => _update();
+  void didRemove(Route route, Route? previousRoute) {
+    _pages.remove(route);
+    _update();
+  }
+
   @override
-  void didReplace({Route? newRoute, Route? oldRoute}) => _update();
+  void didReplace({Route? newRoute, Route? oldRoute}) {
+    final i = oldRoute == null ? -1 : _pages.indexOf(oldRoute);
+    if (i >= 0 && newRoute != null) {
+      _pages[i] = newRoute;
+    } else if (newRoute != null) {
+      _pages.add(newRoute);
+    }
+    _update();
+  }
 }
 
 /// iPhone/iPad: a small back arrow on every page, so you never get stuck.
@@ -92,9 +114,11 @@ class _FloatingBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vp = MediaQuery.viewPaddingOf(context);
-    return ValueListenableBuilder<bool>(
+    return ValueListenableBuilder<int>(
+      valueListenable: Screensaver.holds,
+      builder: (_, holds, __) => ValueListenableBuilder<bool>(
       valueListenable: _canPop.can,
-      builder: (_, can, __) => !can
+      builder: (_, can, __) => !can || holds > 0
           ? const SizedBox.shrink()
           : Positioned(
               top: vp.top + 10,
@@ -104,6 +128,7 @@ class _FloatingBack extends StatelessWidget {
                 child: const BackArrowBody(),
               ),
             ),
+      ),
     );
   }
 }

@@ -887,7 +887,7 @@ class _PlayerPageState extends State<PlayerPage> {
               if (_countdown != null && _next != null)
                 Positioned(
                   left: 40 + MediaQuery.viewPaddingOf(context).left,
-                  bottom: 60 + MediaQuery.viewPaddingOf(context).bottom,
+                  bottom: (_zone == _Zone.hidden ? 60 : 190) + MediaQuery.viewPaddingOf(context).bottom,
                   child: _NextCard(
                     seconds: _countdown!,
                     label: Playback.label(_next) ?? '',
@@ -942,14 +942,25 @@ class _PlayerPageState extends State<PlayerPage> {
             children: [
               Directionality(
                 textDirection: TextDirection.rtl,
-                child: Text(
-                  widget.episodeLabel == null
-                      ? widget.meta.name
-                      : '${widget.meta.name} · ${widget.episodeLabel}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                ),
+                child: Row(children: [
+                  if (Platform.isIOS) ...[
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: const BackArrowBody(),
+                    ),
+                    const SizedBox(width: 14),
+                  ],
+                  Expanded(
+                    child: Text(
+                      widget.episodeLabel == null
+                          ? widget.meta.name
+                          : '${widget.meta.name} · ${widget.episodeLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ]),
               ),
               const Spacer(),
               StreamBuilder<Duration>(

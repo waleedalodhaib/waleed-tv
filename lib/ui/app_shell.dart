@@ -75,12 +75,20 @@ class _AppShellState extends State<AppShell> {
             children: [
               for (var i = 0; i < 5; i++)
                 _built.contains(i)
-                    ? HeroControllerScope.none(
+                    ? MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          padding: MediaQuery.of(context).padding.copyWith(
+                              bottom: MediaQuery.of(context).padding.bottom + 62),
+                          viewPadding: MediaQuery.of(context).viewPadding.copyWith(
+                              bottom: MediaQuery.of(context).viewPadding.bottom + 62),
+                        ),
+                        child: HeroControllerScope.none(
                         child: Navigator(
                           key: _keys[i],
                           observers: [_observers[i]],
                           onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => _root(i)),
                         ),
+                      ),
                       )
                     : const SizedBox.shrink(),
             ],
@@ -110,17 +118,34 @@ class _AppShellState extends State<AppShell> {
 
 class _TabObserver extends NavigatorObserver {
   final canPop = ValueNotifier<bool>(false);
+  final _pages = <Route>[];
   void _update() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        canPop.value = navigator?.canPop() ?? false;
+        canPop.value = _pages.length > 1 && _pages.last is PageRoute;
       });
   @override
-  void didPush(Route route, Route? previousRoute) => _update();
+  void didPush(Route route, Route? previousRoute) {
+    _pages.add(route);
+    _update();
+  }
+
   @override
-  void didPop(Route route, Route? previousRoute) => _update();
+  void didPop(Route route, Route? previousRoute) {
+    _pages.remove(route);
+    _update();
+  }
+
   @override
-  void didRemove(Route route, Route? previousRoute) => _update();
+  void didRemove(Route route, Route? previousRoute) {
+    _pages.remove(route);
+    _update();
+  }
+
   @override
-  void didReplace({Route? newRoute, Route? oldRoute}) => _update();
+  void didReplace({Route? newRoute, Route? oldRoute}) {
+    final i = oldRoute == null ? -1 : _pages.indexOf(oldRoute);
+    if (i >= 0 && newRoute != null) _pages[i] = newRoute;
+    _update();
+  }
 }
 
 class _TabBar extends StatelessWidget {

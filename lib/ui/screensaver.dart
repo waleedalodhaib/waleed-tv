@@ -12,10 +12,10 @@ import 'widgets.dart';
 /// Players call [Screensaver.hold]/[Screensaver.release] so it never
 /// covers something you are watching.
 class Screensaver {
-  static int _holds = 0;
-  static void hold() => _holds++;
-  static void release() => _holds = math.max(0, _holds - 1);
-  static bool get held => _holds > 0;
+  static final holds = ValueNotifier<int>(0); // players currently open
+  static void hold() => holds.value++;
+  static void release() => holds.value = math.max(0, holds.value - 1);
+  static bool get held => holds.value > 0;
   static bool showing = false;
 }
 

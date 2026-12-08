@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -78,6 +80,15 @@ class _TrailerPageState extends State<TrailerPage> {
             ),
             if (_error != null)
               Center(child: Text(_error!, style: const TextStyle(fontSize: 20))),
+            if (Platform.isIOS)
+              Positioned(
+                top: 20 + MediaQuery.viewPaddingOf(context).top,
+                left: 24 + MediaQuery.viewPaddingOf(context).left,
+                child: GestureDetector(
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: const BackArrowBody(),
+                ),
+              ),
             Positioned(
               top: 24 + MediaQuery.viewPaddingOf(context).top,
               right: 32 + MediaQuery.viewPaddingOf(context).right,

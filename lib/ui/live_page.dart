@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -184,6 +186,15 @@ class _LivePlayerPageState extends State<LivePlayerPage> {
                 ? const Center(child: CircularProgressIndicator(color: kAccent))
                 : const SizedBox(),
           ),
+          if (Platform.isIOS && _showName)
+            Positioned(
+              top: 20 + MediaQuery.viewPaddingOf(context).top,
+              right: 24 + MediaQuery.viewPaddingOf(context).right,
+              child: GestureDetector(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: const BackArrowBody(),
+              ),
+            ),
           AnimatedOpacity(
             opacity: _showName ? 1 : 0,
             duration: const Duration(milliseconds: 300),

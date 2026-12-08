@@ -46,7 +46,7 @@ class AmbientBackground extends StatelessWidget {
           ),
         ),
       ),
-      safe ? SafeArea(bottom: false, child: child) : child,
+      safe ? SafeArea(child: child) : child,
     ]);
   }
 }
