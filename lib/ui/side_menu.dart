@@ -1,109 +1,73 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api/mdblist_lists.dart';
 import '../api/models.dart';
+import '../api/new_episodes.dart';
 import '../api/stremio.dart';
 import '../api/tmdb.dart';
-import '../api/mdblist_lists.dart';
-import 'live_page.dart';
 import '../api/trakt.dart';
+import '../data/profiles.dart';
 import 'browse_page.dart';
+import 'live_page.dart';
+import 'playback.dart';
+import 'profiles_page.dart';
 import 'rows.dart';
+import 'search_page.dart';
+import 'settings_page.dart';
 import 'widgets.dart';
 
-String _animeLabel(CatalogDef c) {
-  final id = c.id.toLowerCase();
-  if (id.contains('trending')) return 'الرائج الآن';
-  if (id.contains('airing')) return 'يُعرض هذا الموسم';
-  if (id.contains('popular')) return 'الأكثر شعبية';
-  if (id.contains('rating')) return 'الأعلى تقييمًا';
-  return c.name;
-}
+// ===================================================================
+// Lists shared by the rail, the Categories page and the rows pages
+// ===================================================================
 
-IconData _animeIcon(CatalogDef c) {
-  final id = c.id.toLowerCase();
-  if (id.contains('trending')) return Icons.local_fire_department_rounded;
-  if (id.contains('airing')) return Icons.live_tv_rounded;
-  if (id.contains('popular')) return Icons.favorite_rounded;
-  if (id.contains('rating')) return Icons.emoji_events_rounded;
-  return Icons.auto_awesome_rounded;
-}
-
-/// Side menu of curated lists (anime, movie genres, series genres). It slides in
-/// from the right edge; ← or Back closes it.
-Future<void> showSideMenu(BuildContext context) async {
-  final page = await showGeneralDialog<Widget>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'lists',
-    barrierColor: Colors.black54,
-    transitionDuration: const Duration(milliseconds: 240),
-    pageBuilder: (ctx, _, __) => const Align(alignment: Alignment.centerRight, child: _SideMenu()),
-    transitionBuilder: (ctx, a, _, child) => SlideTransition(
-      position: Tween(begin: const Offset(0.35, 0), end: Offset.zero)
-          .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-      child: FadeTransition(opacity: a, child: child),
-    ),
-  );
-  if (page != null && context.mounted) {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-  }
-}
-
-class _SideMenu extends StatefulWidget {
-  const _SideMenu();
-  @override
-  State<_SideMenu> createState() => _SideMenuState();
-}
-
-class _SideMenuState extends State<_SideMenu> {
-  late final Future<(List<(Addon, CatalogDef)>, List<(Addon, CatalogDef)>, bool)> _data = () async {
-    final results = await Future.wait([
-      Stremio.instance.animeCatalogs(),
-      Stremio.instance.homeCatalogs(),
-    ]);
-    return (results[0], results[1], await Tmdb.instance.hasKey());
-  }();
-
-  // Movies + series of one TMDB discover query, mixed by popularity.
-  static Future<List<MetaItem>> _both(Map<String, String> q, {Map<String, String>? tvQ}) async {
+class _Lists {
+  static Future<List<MetaItem>> both(Map<String, String> q, {Map<String, String>? tvQ}) async {
     final r = await Future.wait([
       Tmdb.instance.list('movie', '/discover/movie', q),
       Tmdb.instance.list('tv', '/discover/tv', tvQ ?? q),
     ]);
-    final out = <MetaItem>[];
-    for (var i = 0; i < 40; i++) {
-      if (i < r[1].length) out.add(r[1][i]);
-      if (i < r[0].length) out.add(r[0][i]);
-    }
-    return out;
+    return [
+      for (var i = 0; i < 40; i++) ...[
+        if (i < r[1].length) r[1][i],
+        if (i < r[0].length) r[0][i],
+      ]
+    ];
   }
 
-  // Streaming platform: try Saudi availability first, then the US catalog.
-  static Future<List<MetaItem>> _platform(String ids) async {
+  static Future<List<MetaItem>> platform(String ids) async {
     for (final region in const ['SA', 'US']) {
-      final l = await _both({
-        'with_watch_providers': ids,
-        'watch_region': region,
-        'sort_by': 'popularity.desc',
-      });
+      final l = await both({'with_watch_providers': ids, 'watch_region': region, 'sort_by': 'popularity.desc'});
       if (l.isNotEmpty) return l;
     }
     return const [];
   }
 
-  static final _platforms = <(String, String, IconData)>[
-    ('Netflix', '8', Icons.movie_filter_rounded),
-    ('Prime Video', '9|119', Icons.local_shipping_rounded),
-    ('Disney+', '337', Icons.castle_rounded),
-    ('Apple TV+', '350|2', Icons.phone_iphone_rounded),
-    ('HBO Max', '1899|384', Icons.theaters_rounded),
-    ('شاهد VIP', '1715', Icons.live_tv_rounded),
-    ('OSN+', '629', Icons.tv_rounded),
-    ('Crunchyroll', '283', Icons.auto_awesome_rounded),
+  static Future<List<MetaItem>> trending() async {
+    final r = await Future.wait([
+      Tmdb.instance.list('movie', '/trending/movie/week'),
+      Tmdb.instance.list('tv', '/trending/tv/week'),
+    ]);
+    return [
+      for (var i = 0; i < 40; i++) ...[
+        if (i < r[0].length) r[0][i],
+        if (i < r[1].length) r[1][i],
+      ]
+    ];
+  }
+
+  static const platforms = <(String, String, int)>[
+    ('Netflix', '8', 0xFFE50914),
+    ('شاهد VIP', '1715', 0xFF1BB27B),
+    ('Prime Video', '9|119', 0xFF00A8E1),
+    ('Disney+', '337', 0xFF113CCF),
+    ('Apple TV+', '350|2', 0xFF555555),
+    ('HBO Max', '1899|384', 0xFF6B2BD9),
+    ('OSN+', '629', 0xFFE4B14B),
+    ('Crunchyroll', '283', 0xFFF47521),
   ];
 
-  static final _languages = <(String, String, String)>[
+  static const languages = <(String, String, String)>[
     ('عربي', 'ar', 'العربية'),
     ('كوري', 'ko', 'الكورية'),
     ('تركي', 'tr', 'التركية'),
@@ -112,13 +76,44 @@ class _SideMenuState extends State<_SideMenu> {
     ('إسباني', 'es', 'الإسبانية'),
     ('صيني', 'zh', 'الصينية'),
   ];
+}
 
+// ===================================================================
+// The rail (Netflix / Shahid style), opened from the right edge
+// ===================================================================
+
+Future<void> showSideMenu(BuildContext context) async {
+  final page = await showGeneralDialog<Widget>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'menu',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 260),
+    pageBuilder: (ctx, _, __) => const _Rail(),
+    transitionBuilder: (ctx, a, _, child) => FadeTransition(
+      opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0.08, 0), end: Offset.zero)
+            .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
+    ),
+  );
+  if (page != null && context.mounted) {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  }
+}
+
+class _Rail extends StatefulWidget {
+  const _Rail();
+  @override
+  State<_Rail> createState() => _RailState();
+}
+
+class _RailState extends State<_Rail> {
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft) {
-      return KeyEventResult.ignored;
-    }
-    final f = FocusManager.instance.primaryFocus;
-    if (f == null || !f.focusInDirection(TraversalDirection.left)) Navigator.of(context).pop();
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
+    Navigator.of(context).pop(); // ← back to the content
     return KeyEventResult.handled;
   }
 
@@ -126,332 +121,546 @@ class _SideMenuState extends State<_SideMenu> {
 
   @override
   Widget build(BuildContext context) {
-    final h = MediaQuery.of(context).size.height;
+    final vp = MediaQuery.viewPaddingOf(context);
+    final h = MediaQuery.sizeOf(context).height;
+    final p = Profiles.instance.current.value;
+    final items = <(IconData, String, Widget? Function())>[
+      (Icons.search_rounded, 'بحث', () => const SearchPage()),
+      (Icons.home_rounded, 'الرئيسية', () => null),
+      (Icons.tv_rounded, 'مسلسلات', () => const BrowsePage(type: 'series')),
+      (Icons.movie_rounded, 'أفلام', () => const BrowsePage(type: 'movie')),
+      (Icons.auto_awesome_rounded, 'أنمي', () => const AnimePage()),
+      (Icons.local_fire_department_rounded, 'جديد ورائج', () => const NewHotPage()),
+      (Icons.bookmark_rounded, 'قائمتي', () => const MyListPage()),
+      (Icons.live_tv_rounded, 'قنوات مباشرة', () => const LivePage()),
+      (Icons.grid_view_rounded, 'التصنيفات', () => const CategoriesPage()),
+    ];
     return Focus(
       onKeyEvent: _onKey,
       child: Material(
         type: MaterialType.transparency,
-        child: Container(
-          width: 440,
-          height: h,
-          margin: EdgeInsets.fromLTRB(
-            0,
-            16 + MediaQuery.viewPaddingOf(context).top,
-            16 + MediaQuery.viewPaddingOf(context).right,
-            16 + MediaQuery.viewPaddingOf(context).bottom,
+        child: Stack(children: [
+          // Soft darkening from the right edge over the page behind.
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerRight,
+                    end: Alignment.centerLeft,
+                    colors: [Color(0xF5000000), Color(0xCC000000), Color(0x00000000)],
+                    stops: [0, 0.35, 0.75],
+                  ),
+                ),
+              ),
+            ),
           ),
-          decoration: BoxDecoration(
-            color: const Color(0xF20D1422),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white10),
-            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 40)],
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: 360 + vp.right,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 30 + vp.top, 34 + vp.right, 24 + vp.bottom),
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: (h - 54 - vp.top - vp.bottom).clamp(0, double.infinity)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        _RailItem(
+                          leading: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: Color(p.color),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(p.name.characters.first,
+                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                          ),
+                          label: p.name,
+                          small: true,
+                          onTap: () => _go(const ProfilesPage()),
+                        ),
+                        const SizedBox(height: 26),
+                        for (var i = 0; i < items.length; i++)
+                          _RailItem(
+                            autofocus: i == 1,
+                            icon: items[i].$1,
+                            label: items[i].$2,
+                            onTap: () {
+                              final page = items[i].$3();
+                              if (page == null) {
+                                Navigator.of(context).pop();
+                              } else {
+                                _go(page);
+                              }
+                            },
+                          ),
+                      ]),
+                      _RailItem(
+                        icon: Icons.settings_rounded,
+                        label: 'الإعدادات',
+                        small: true,
+                        onTap: () => _go(const SettingsPage()),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-          child: FutureBuilder(
-            future: _data,
-            builder: (context, snap) {
-              if (!snap.hasData) {
-                return const Center(child: CircularProgressIndicator(color: kAccent));
-              }
-              final (anime, home, tmdb) = snap.data!;
-              final movieTop = home.where((r) => r.$2.type == 'movie').firstOrNull;
-              final seriesTop = home.where((r) => r.$2.type == 'series').firstOrNull;
-              var first = true;
-              bool takeFirst() {
-                final f = first;
-                first = false;
-                return f;
-              }
+        ]),
+      ),
+    );
+  }
+}
 
-              return ListView(padding: const EdgeInsets.fromLTRB(22, 26, 22, 30), children: [
-                const Row(children: [
-                  Icon(Icons.grid_view_rounded, color: kAccent, size: 28),
-                  SizedBox(width: 10),
-                  Text('القوائم', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
-                ]),
-                const SizedBox(height: 22),
-                _Tile(
-                  autofocus: takeFirst(),
-                  icon: Icons.live_tv_rounded,
-                  label: 'قنوات مباشرة',
-                  onTap: () => _go(const LivePage()),
+class _RailItem extends StatefulWidget {
+  final IconData? icon;
+  final Widget? leading;
+  final String label;
+  final VoidCallback onTap;
+  final bool autofocus;
+  final bool small;
+  const _RailItem({
+    this.icon,
+    this.leading,
+    required this.label,
+    required this.onTap,
+    this.autofocus = false,
+    this.small = false,
+  });
+
+  @override
+  State<_RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends State<_RailItem> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _focused ? Colors.white : Colors.white.withValues(alpha: 0.55);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: TvFocusable(
+        autofocus: widget.autofocus,
+        focusScale: 1.0,
+        radius: const BorderRadius.all(Radius.circular(14)),
+        onFocus: (f) => setState(() => _focused = f),
+        onTap: widget.onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: widget.small ? 9 : 12),
+          child: Row(children: [
+            widget.leading ??
+                Icon(widget.icon, size: widget.small ? 24 : 28, color: _focused ? kAccent : color),
+            const SizedBox(width: 18),
+            Expanded(
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 160),
+                style: TextStyle(
+                  fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+                  fontSize: widget.small ? 17 : (_focused ? 23 : 21),
+                  fontWeight: _focused ? FontWeight.w900 : FontWeight.w600,
+                  color: color,
                 ),
-                if (Trakt.instance.user.value != null) ...[
-                  _Tile(
-                    icon: Icons.auto_awesome_rounded,
-                    label: 'مقترحة لك (Trakt)',
-                    onTap: () => _go(CollectionPage(
-                      title: 'مقترحة لك',
-                      type: 'movie',
-                      load: Trakt.instance.recommendations,
-                    )),
-                  ),
-                  _Tile(
-                    icon: Icons.bookmark_added_rounded,
-                    label: 'قائمة المشاهدة (Trakt)',
-                    onTap: () => _go(CollectionPage(
-                      title: 'قائمة المشاهدة',
-                      type: 'movie',
-                      load: Trakt.instance.watchlist,
-                    )),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                if (tmdb) ...[
-                  const _SectionTitle('مختارات'),
-                  _Tile(
-                    autofocus: takeFirst(),
-                    icon: Icons.trending_up_rounded,
-                    label: 'الرائج هذا الأسبوع',
-                    onTap: () => _go(CollectionPage(
-                      title: 'الرائج هذا الأسبوع',
-                      type: 'movie',
-                      load: () async {
-                        final r = await Future.wait([
-                          Tmdb.instance.list('movie', '/trending/movie/week'),
-                          Tmdb.instance.list('tv', '/trending/tv/week'),
-                        ]);
-                        return [for (var i = 0; i < 40; i++) ...[
-                          if (i < r[0].length) r[0][i],
-                          if (i < r[1].length) r[1][i],
-                        ]];
-                      },
-                    )),
-                  ),
-                  _Tile(
-                    icon: Icons.local_movies_rounded,
-                    label: 'في السينما الآن',
-                    onTap: () => _go(CollectionPage(
-                      title: 'في السينما الآن',
-                      type: 'movie',
-                      load: () => Tmdb.instance.list('movie', '/movie/now_playing', {'region': 'SA'}),
-                    )),
-                  ),
-                  _Tile(
-                    icon: Icons.event_rounded,
-                    label: 'قادم قريبًا',
-                    onTap: () => _go(CollectionPage(
-                      title: 'قادم قريبًا',
-                      type: 'movie',
-                      load: () => Tmdb.instance.list('movie', '/movie/upcoming'),
-                    )),
-                  ),
-                  _Tile(
-                    icon: Icons.workspace_premium_rounded,
-                    label: 'الأعلى تقييمًا على الإطلاق',
-                    onTap: () => _go(CollectionPage(
-                      title: 'الأعلى تقييمًا',
-                      type: 'movie',
-                      load: () => _both({'sort_by': 'vote_average.desc', 'vote_count.gte': '5000'},
-                          tvQ: {'sort_by': 'vote_average.desc', 'vote_count.gte': '2000'}),
-                    )),
-                  ),
-                  _Tile(
-                    icon: Icons.child_care_rounded,
-                    label: 'للأطفال والعائلة',
-                    onTap: () => _go(CollectionPage(
-                      title: 'للأطفال والعائلة',
-                      type: 'movie',
-                      load: () => _both({
-                        'with_genres': '10751',
-                        'certification_country': 'US',
-                        'certification.lte': 'PG',
-                        'sort_by': 'popularity.desc',
-                      }, tvQ: {'with_genres': '10762', 'sort_by': 'popularity.desc'}),
-                    )),
-                  ),
-                  const SizedBox(height: 18),
-                  const _SectionTitle('المنصات'),
-                  Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final (name, ids, icon) in _platforms)
-                      _Pill(
-                        label: name,
-                        icon: icon,
-                        onTap: () => _go(CollectionPage(
-                          title: name,
-                          type: 'movie',
-                          load: () => _platform(ids),
-                        )),
-                      ),
-                  ]),
-                  const SizedBox(height: 18),
-                  const _SectionTitle('حسب اللغة'),
-                  Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final (name, code, word) in _languages)
-                      _Pill(
-                        label: name,
-                        onTap: () => _go(CollectionPage(
-                          title: 'أعمال باللغة $word',
-                          type: 'movie',
-                          load: () => _both({
-                            'with_original_language': code,
-                            'sort_by': 'popularity.desc',
-                            'vote_count.gte': '30',
-                            if (code == 'ja') 'without_genres': '16',
-                          }),
-                        )),
-                      ),
-                  ]),
-                  const SizedBox(height: 18),
-                ],
-                if (anime.isNotEmpty || tmdb) ...[
-                  const _SectionTitle('أنمي'),
-                  for (final r in anime)
-                    _Tile(
-                      autofocus: takeFirst(),
-                      icon: _animeIcon(r.$2),
-                      label: _animeLabel(r.$2),
-                      onTap: () => _go(CollectionPage(
-                        title: 'أنمي · ${_animeLabel(r.$2)}',
-                        type: 'anime',
-                        load: () => Stremio.instance.catalog(r.$1, r.$2),
-                      )),
-                    ),
-                  if (tmdb) ...[
-                    _Tile(
-                      autofocus: takeFirst(),
-                      icon: Icons.whatshot_rounded,
-                      label: 'أشهر مسلسلات الأنمي',
-                      onTap: () => _go(CollectionPage(
-                        title: 'أشهر مسلسلات الأنمي',
-                        type: 'series',
-                        load: () => Tmdb.instance.list('tv', '/discover/tv', {
-                          'with_genres': '16',
-                          'with_original_language': 'ja',
-                          'sort_by': 'popularity.desc',
-                        }),
-                      )),
-                    ),
-                    _Tile(
-                      icon: Icons.movie_creation_rounded,
-                      label: 'أفلام أنمي',
-                      onTap: () => _go(CollectionPage(
-                        title: 'أفلام أنمي',
-                        type: 'movie',
-                        load: () => Tmdb.instance.list('movie', '/discover/movie', {
-                          'with_genres': '16',
-                          'with_original_language': 'ja',
-                          'sort_by': 'popularity.desc',
-                        }),
-                      )),
-                    ),
-                  ],
-                ],
-                for (final (label, top) in [('أفلام', movieTop), ('مسلسلات', seriesTop)])
-                  if (top != null) ...[
-                    const SizedBox(height: 18),
-                    _SectionTitle('$label حسب النوع'),
-                    Wrap(spacing: 10, runSpacing: 10, children: [
-                      for (final g in top.$2.genres)
-                        _Pill(
-                          autofocus: takeFirst(),
-                          label: genreLabel(g),
-                          onTap: () => _go(CollectionPage(
-                            title: '$label · ${genreLabel(g)}',
-                            type: top.$2.type,
-                            load: () => Stremio.instance.catalog(top.$1, top.$2, genre: g),
-                          )),
-                        ),
-                    ]),
-                  ],
-                FutureBuilder<List<(int, String, int, bool)>>(
-                  future: MdbLists.instance.lists(),
-                  builder: (_, l) {
-                    final lists = l.data ?? const [];
-                    if (lists.isEmpty) return const SizedBox();
-                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const SizedBox(height: 18),
-                      const _SectionTitle('قوائم MDBList'),
-                      for (final (id, name, count, mine) in lists)
-                        _Tile(
-                          icon: mine ? Icons.bookmark_rounded : Icons.public_rounded,
-                          label: count > 0 ? '$name ($count)' : name,
-                          onTap: () => _go(CollectionPage(
-                            title: name,
-                            type: 'movie',
-                            load: () => MdbLists.instance.items(id),
-                          )),
-                        ),
-                    ]);
-                  },
-                ),
-              ]);
-            },
-          ),
+                child: Text(widget.label),
+              ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 4,
+              height: _focused ? 26 : 0,
+              decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(2)),
+            ),
+          ]),
         ),
       ),
     );
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  final String text;
-  const _SectionTitle(this.text);
+// ===================================================================
+// Rows pages (Anime, New & Hot): same look as the home screen
+// ===================================================================
+
+class _RowsPage extends StatelessWidget {
+  final String title;
+  final List<(String, String, Future<List<MetaItem>> Function())> rows; // title, type, load
+  final List<Widget> extra;
+  const _RowsPage({required this.title, required this.rows, this.extra = const []});
+
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(text,
-            style: const TextStyle(color: Colors.white60, fontSize: 15, fontWeight: FontWeight.w800)),
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      body: AmbientBackground(
+        child: ListView(padding: const EdgeInsets.only(bottom: 60), children: [
+          _PageHeader(title: title),
+          ...extra,
+          for (var i = 0; i < rows.length; i++)
+            _FutureRow(rows[i].$1, rows[i].$2, rows[i].$3, first: i == 0 && extra.isEmpty),
+        ]),
+      ),
+    );
+  }
+}
+
+class _FutureRow extends StatefulWidget {
+  final String title, type;
+  final Future<List<MetaItem>> Function() load;
+  final bool first;
+  const _FutureRow(this.title, this.type, this.load, {this.first = false});
+  @override
+  State<_FutureRow> createState() => _FutureRowState();
+}
+
+class _FutureRowState extends State<_FutureRow> {
+  late final Future<List<MetaItem>> _items = widget.load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<MetaItem>>(
+        future: _items,
+        builder: (context, snap) {
+          final items = snap.data ?? const [];
+          if (snap.connectionState == ConnectionState.done && items.isEmpty) return const SizedBox();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            RowTitle(widget.title),
+            if (items.isEmpty)
+              const SizedBox(height: 312, child: Center(child: CircularProgressIndicator(color: kAccent)))
+            else
+              PosterRow(
+                count: items.length,
+                builder: (i) => posterFor(context, items[i], widget.type, autofocus: widget.first && i == 0),
+              ),
+          ]);
+        },
       );
 }
 
-class _Tile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool autofocus;
-  const _Tile({required this.icon, required this.label, required this.onTap, this.autofocus = false});
-
+class _PageHeader extends StatelessWidget {
+  final String title;
+  const _PageHeader({required this.title});
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: TvFocusable(
-          autofocus: autofocus,
-          focusScale: 1.03,
-          radius: const BorderRadius.all(Radius.circular(18)),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            color: Colors.white.withValues(alpha: 0.06),
-            child: Row(children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(colors: [kAccent, kAccent.withValues(alpha: 0.5)]),
-                ),
-                child: Icon(icon, color: const Color(0xFF04121F)),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              ),
-              const Icon(Icons.chevron_left_rounded, color: Colors.white38),
-            ]),
+        padding: rowPadding(context, 0).copyWith(top: 24, bottom: 4),
+        child: Row(children: [
+          TvFocusable(
+            radius: const BorderRadius.all(Radius.circular(30)),
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Container(
+              color: Colors.white12,
+              padding: const EdgeInsets.all(10),
+              child: const Icon(Icons.arrow_forward),
+            ),
           ),
-        ),
+          const SizedBox(width: 16),
+          Text(title, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+        ]),
       );
 }
 
-class _Pill extends StatelessWidget {
+class AnimePage extends StatelessWidget {
+  const AnimePage({super.key});
+
+  static String _label(CatalogDef c) {
+    final id = c.id.toLowerCase();
+    if (id.contains('trending')) return 'الرائج الآن';
+    if (id.contains('airing')) return 'يُعرض هذا الموسم';
+    if (id.contains('popular')) return 'الأكثر شعبية';
+    if (id.contains('rating')) return 'الأعلى تقييمًا';
+    return c.name;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<(Addon, CatalogDef)>>(
+        future: Stremio.instance.animeCatalogs(),
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Scaffold(
+              backgroundColor: kBg,
+              body: Center(child: CircularProgressIndicator(color: kAccent)),
+            );
+          }
+          final kitsu = snap.data ?? const [];
+          return _RowsPage(title: 'أنمي', rows: [
+            for (final r in kitsu) (_label(r.$2), 'anime', () => Stremio.instance.catalog(r.$1, r.$2)),
+            (
+              'أشهر المسلسلات',
+              'series',
+              () => Tmdb.instance.list('tv', '/discover/tv',
+                  {'with_genres': '16', 'with_original_language': 'ja', 'sort_by': 'popularity.desc'})
+            ),
+            (
+              'أفلام أنمي',
+              'movie',
+              () => Tmdb.instance.list('movie', '/discover/movie',
+                  {'with_genres': '16', 'with_original_language': 'ja', 'sort_by': 'popularity.desc'})
+            ),
+          ]);
+        },
+      );
+}
+
+class NewHotPage extends StatelessWidget {
+  const NewHotPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => _RowsPage(
+        title: 'جديد ورائج',
+        extra: const [_NewEpisodesRow()],
+        rows: [
+          ('الرائج هذا الأسبوع', 'movie', _Lists.trending),
+          ('في السينما الآن', 'movie', () => Tmdb.instance.list('movie', '/movie/now_playing', {'region': 'SA'})),
+          ('قادم قريبًا', 'movie', () => Tmdb.instance.list('movie', '/movie/upcoming')),
+          ('مسلسلات تُعرض الآن', 'series', () => Tmdb.instance.list('tv', '/tv/on_the_air')),
+          if (Trakt.instance.user.value != null) ('مقترحة لك', 'movie', Trakt.instance.recommendations),
+        ],
+      );
+}
+
+class _NewEpisodesRow extends StatefulWidget {
+  const _NewEpisodesRow();
+  @override
+  State<_NewEpisodesRow> createState() => _NewEpisodesRowState();
+}
+
+class _NewEpisodesRowState extends State<_NewEpisodesRow> {
+  late final Future<List<NewEpisode>> _f = NewEpisodes.find();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<NewEpisode>>(
+        future: _f,
+        builder: (context, snap) {
+          final list = snap.data ?? const [];
+          if (list.isEmpty) return const SizedBox();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const RowTitle('حلقات جديدة من اللي تتابعه'),
+            SizedBox(
+              height: 200,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: rowPadding(context, 14),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 20),
+                itemBuilder: (_, i) => LandscapeCard(
+                  autofocus: i == 0,
+                  image: list[i].episode.thumbnail ?? list[i].show.background,
+                  title: list[i].show.name,
+                  subtitle: 'جديد · ${Playback.label(list[i].episode) ?? ''}',
+                  onTap: () => Playback.start(context, list[i].show, list[i].show.type, list[i].episode),
+                ),
+              ),
+            ),
+          ]);
+        },
+      );
+}
+
+// ===================================================================
+// Categories: big colourful tiles (platforms, languages, genres, lists)
+// ===================================================================
+
+class CategoriesPage extends StatelessWidget {
+  const CategoriesPage({super.key});
+
+  static const _palette = [
+    [0xFF0EA5E9, 0xFF1E3A8A],
+    [0xFFF43F5E, 0xFF7F1D1D],
+    [0xFFA855F7, 0xFF3B0764],
+    [0xFF10B981, 0xFF064E3B],
+    [0xFFF59E0B, 0xFF78350F],
+    [0xFF6366F1, 0xFF1E1B4B],
+    [0xFFEC4899, 0xFF500724],
+    [0xFF14B8A6, 0xFF134E4A],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: kBg,
+      body: AmbientBackground(
+        child: FutureBuilder<List<Object>>(
+          future: Future.wait<Object>([Stremio.instance.homeCatalogs(), Tmdb.instance.hasKey()]),
+          builder: (context, snap) {
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: kAccent));
+            final home = snap.data![0] as List<(Addon, CatalogDef)>;
+            final tmdb = snap.data![1] as bool;
+            final movieTop = home.where((r) => r.$2.type == 'movie').firstOrNull;
+            final seriesTop = home.where((r) => r.$2.type == 'series').firstOrNull;
+            var n = 0;
+            var first = true;
+            Widget tile(String label, VoidCallback onTap, {int? color, IconData? icon}) {
+              final c = _palette[n++ % _palette.length];
+              final af = first;
+              first = false;
+              return _CategoryTile(
+                label: label,
+                icon: icon,
+                colors: color != null ? [color, 0xFF0B0F18] : c,
+                autofocus: af,
+                onTap: onTap,
+              );
+            }
+
+            void open(String title, String type, Future<List<MetaItem>> Function() load) =>
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => CollectionPage(title: title, type: type, load: load)));
+
+            return ListView(padding: const EdgeInsets.only(bottom: 60), children: [
+              const _PageHeader(title: 'التصنيفات'),
+              if (tmdb) ...[
+                const RowTitle('المنصات'),
+                _TileWrap([
+                  for (final (name, ids, color) in _Lists.platforms)
+                    tile(name, () => open(name, 'movie', () => _Lists.platform(ids)), color: color),
+                ]),
+                const RowTitle('حسب اللغة'),
+                _TileWrap([
+                  for (final (name, code, word) in _Lists.languages)
+                    tile(
+                        name,
+                        () => open(
+                            'أعمال باللغة $word',
+                            'movie',
+                            () => _Lists.both({
+                                  'with_original_language': code,
+                                  'sort_by': 'popularity.desc',
+                                  'vote_count.gte': '30',
+                                  if (code == 'ja') 'without_genres': '16',
+                                })),
+                        icon: Icons.translate_rounded),
+                ]),
+                const RowTitle('مختارات'),
+                _TileWrap([
+                  tile(
+                      'الأعلى تقييمًا',
+                      () => open(
+                          'الأعلى تقييمًا',
+                          'movie',
+                          () => _Lists.both({'sort_by': 'vote_average.desc', 'vote_count.gte': '5000'},
+                              tvQ: {'sort_by': 'vote_average.desc', 'vote_count.gte': '2000'})),
+                      icon: Icons.workspace_premium_rounded),
+                  tile(
+                      'للأطفال والعائلة',
+                      () => open(
+                          'للأطفال والعائلة',
+                          'movie',
+                          () => _Lists.both({
+                                'with_genres': '10751',
+                                'certification_country': 'US',
+                                'certification.lte': 'PG',
+                                'sort_by': 'popularity.desc',
+                              }, tvQ: {'with_genres': '10762', 'sort_by': 'popularity.desc'})),
+                      icon: Icons.child_care_rounded),
+                  if (Trakt.instance.user.value != null) ...[
+                    tile('مقترحة لك', () => open('مقترحة لك', 'movie', Trakt.instance.recommendations),
+                        icon: Icons.auto_awesome_rounded),
+                    tile('قائمة Trakt', () => open('قائمة المشاهدة', 'movie', Trakt.instance.watchlist),
+                        icon: Icons.bookmark_added_rounded),
+                  ],
+                ]),
+              ],
+              for (final (label, top) in [('أفلام', movieTop), ('مسلسلات', seriesTop)])
+                if (top != null) ...[
+                  RowTitle('$label حسب النوع'),
+                  _TileWrap([
+                    for (final g in top.$2.genres)
+                      tile(genreLabel(g), () => open('$label · ${genreLabel(g)}', top.$2.type,
+                          () => Stremio.instance.catalog(top.$1, top.$2, genre: g))),
+                  ]),
+                ],
+              FutureBuilder<List<(int, String, int, bool)>>(
+                future: MdbLists.instance.lists(),
+                builder: (_, l) {
+                  final lists = l.data ?? const [];
+                  if (lists.isEmpty) return const SizedBox();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const RowTitle('قوائم MDBList'),
+                    _TileWrap([
+                      for (final (id, name, _, mine) in lists)
+                        tile(name, () => open(name, 'movie', () => MdbLists.instance.items(id)),
+                            icon: mine ? Icons.bookmark_rounded : Icons.public_rounded),
+                    ]),
+                  ]);
+                },
+              ),
+            ]);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _TileWrap extends StatelessWidget {
+  final List<Widget> children;
+  const _TileWrap(this.children);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: rowPadding(context, 12),
+        child: Wrap(spacing: 18, runSpacing: 18, children: children),
+      );
+}
+
+class _CategoryTile extends StatelessWidget {
   final String label;
-  final VoidCallback onTap;
-  final bool autofocus;
   final IconData? icon;
-  const _Pill({required this.label, required this.onTap, this.autofocus = false, this.icon});
+  final List<int> colors;
+  final bool autofocus;
+  final VoidCallback onTap;
+  const _CategoryTile({
+    required this.label,
+    required this.colors,
+    required this.onTap,
+    this.icon,
+    this.autofocus = false,
+  });
 
   @override
   Widget build(BuildContext context) => TvFocusable(
         autofocus: autofocus,
         focusScale: 1.08,
-        radius: const BorderRadius.all(Radius.circular(22)),
+        radius: const BorderRadius.all(Radius.circular(18)),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          color: Colors.white.withValues(alpha: 0.08),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (icon != null) ...[Icon(icon, size: 18, color: kAccent), const SizedBox(width: 6)],
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          width: 230,
+          height: 120,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(colors[0]), Color(colors[1])],
+            ),
+          ),
+          child: Stack(children: [
+            if (icon != null)
+              Positioned(
+                left: -10,
+                bottom: -14,
+                child: Icon(icon, size: 90, color: Colors.white.withValues(alpha: 0.14)),
+              ),
+            Positioned(
+              right: 16,
+              bottom: 14,
+              left: 16,
+              child: Text(label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    height: 1.2,
+                    shadows: [Shadow(color: Colors.black45, blurRadius: 8)],
+                  )),
+            ),
           ]),
         ),
       );
