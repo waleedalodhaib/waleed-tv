@@ -88,7 +88,7 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
   void _show() {
     _p.visible.value = true;
     _hide?.cancel();
-    _hide = Timer(const Duration(seconds: 6), () => _p.visible.value = false);
+    _hide = Timer(const Duration(seconds: 20), () => _p.visible.value = false);
   }
 
   bool _onKey(KeyEvent e) {

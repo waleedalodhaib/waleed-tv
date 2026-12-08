@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/ratings.dart';
+import 'tv_pointer.dart';
 
 const kAccent = Color(0xFF38BDF8); // sky blue
 const kBg = Color(0xFF080B12);
@@ -100,7 +101,7 @@ class TvFocusable extends StatefulWidget {
     this.onLongPress,
     this.autofocus = false,
     this.radius = const BorderRadius.all(Radius.circular(12)),
-    this.focusScale = 1.06,
+    this.focusScale = 1.09,
     this.onFocus,
     this.focusNode,
     this.onKey,
@@ -112,6 +113,25 @@ class TvFocusable extends StatefulWidget {
 
 class _TvFocusableState extends State<TvFocusable> {
   bool _focused = false;
+  bool _hovered = false; // remote pointer is over this tile
+
+  @override
+  void initState() {
+    super.initState();
+    TvPointer.instance.position.addListener(_checkHover);
+  }
+
+  void _checkHover() {
+    if (!TvPointer.instance.active) {
+      if (_hovered) setState(() => _hovered = false);
+      return;
+    }
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    final inside = rect.contains(TvPointer.instance.position.value);
+    if (inside != _hovered) setState(() => _hovered = inside);
+  }
   bool _holding = false;
   bool _longFired = false;
   Timer? _holdTimer, _releaseTimer;
@@ -124,6 +144,7 @@ class _TvFocusableState extends State<TvFocusable> {
 
   @override
   void dispose() {
+    TvPointer.instance.position.removeListener(_checkHover);
     _holdTimer?.cancel();
     _releaseTimer?.cancel();
     super.dispose();
@@ -164,12 +185,20 @@ class _TvFocusableState extends State<TvFocusable> {
 
   @override
   Widget build(BuildContext context) {
-    // No scaling/shadows: just a bright ring. Cheapest possible focus effect.
+    // Focused (or under the pointer): grows a little + soft light layer.
+    final on = _focused || _hovered;
     return RepaintBoundary(
-      child: DecoratedBox(
+      child: AnimatedScale(
+        scale: on ? widget.focusScale : 1,
+        duration: const Duration(milliseconds: 110),
+        child: DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: widget.radius,
-          border: Border.all(color: _focused ? kAccent : Colors.transparent, width: 3),
+          color: on ? Colors.white.withValues(alpha: 0.10) : Colors.transparent,
+          border: Border.all(
+              color: on ? Colors.white.withValues(alpha: 0.85) : Colors.transparent,
+              width: 1.5),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -200,6 +229,7 @@ class _TvFocusableState extends State<TvFocusable> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
