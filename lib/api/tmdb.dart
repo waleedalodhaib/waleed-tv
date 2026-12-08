@@ -78,8 +78,7 @@ class Tmdb {
     final key = '$path?${q.entries.map((e) => '${e.key}=${e.value}').join('&')}';
     return _listCache.putIfAbsent(key, () async {
       final pages = await Future.wait([
-        get(path, {...q, 'page': '1'}),
-        get(path, {...q, 'page': '2'}),
+        for (final n in const ['1', '2', '3']) get(path, {...q, 'page': n}),
       ]);
       final raw = <Map>[
         for (final p in pages) ...(((p?['results'] as List?) ?? const []).whereType<Map>()),

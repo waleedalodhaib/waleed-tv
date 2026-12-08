@@ -296,7 +296,8 @@ class _RowsPage extends StatelessWidget {
   final String title;
   final List<(String, String, Future<List<MetaItem>> Function())> rows; // title, type, load
   final List<Widget> extra;
-  const _RowsPage({required this.title, required this.rows, this.extra = const []});
+  final bool needsTmdb;
+  const _RowsPage({required this.title, required this.rows, this.extra = const [], this.needsTmdb = false});
 
   @override
   Widget build(BuildContext context) {
@@ -305,6 +306,31 @@ class _RowsPage extends StatelessWidget {
       body: AmbientBackground(
         child: ListView(padding: const EdgeInsets.only(bottom: 60), children: [
           _PageHeader(title: title),
+          if (needsTmdb)
+            FutureBuilder<bool>(
+              future: Tmdb.instance.hasKey(),
+              builder: (context, k) => k.data != false
+                  ? const SizedBox()
+                  : Padding(
+                      padding: rowPadding(context, 30),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text(
+                          'هذا القسم يحتاج مفتاح TMDB في هذا الجهاز.\n'
+                          'أضفه من الإعدادات ← الإضافات، أو اربط المزامنة وينتقل من التلفزيون تلقائيًا.',
+                          style: TextStyle(fontSize: 17, height: 1.7, color: Colors.white70),
+                        ),
+                        const SizedBox(height: 16),
+                        PillButton(
+                          autofocus: true,
+                          primary: true,
+                          icon: Icons.settings_rounded,
+                          label: 'افتح الإعدادات',
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+                        ),
+                      ]),
+                    ),
+            ),
           ...extra,
           for (var i = 0; i < rows.length; i++)
             _FutureRow(rows[i].$1, rows[i].$2, rows[i].$3, first: i == 0 && extra.isEmpty),
@@ -407,6 +433,7 @@ class NewHotPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _RowsPage(
         title: 'جديد ورائج',
+        needsTmdb: true,
         extra: const [_NewEpisodesRow()],
         rows: [
           ('الرائج هذا الأسبوع', 'movie', _Lists.trending),
@@ -681,7 +708,7 @@ class LanguagePage extends StatelessWidget {
         Tmdb.instance.list('tv', '/discover/tv', {'with_original_language': code, ...q});
     Future<List<MetaItem>> mv(Map<String, String> q) =>
         Tmdb.instance.list('movie', '/discover/movie', {'with_original_language': code, ...q});
-    return _RowsPage(title: title, rows: [
+    return _RowsPage(title: title, needsTmdb: true, rows: [
       ('مسلسلات رائجة', 'series', () => tv({'sort_by': 'popularity.desc'})),
       ('أفلام رائجة', 'movie', () => mv({'sort_by': 'popularity.desc'})),
       (

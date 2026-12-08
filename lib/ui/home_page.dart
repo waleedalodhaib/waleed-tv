@@ -519,20 +519,34 @@ class _HeroState extends State<_Hero> {
                   ),
                 ),
                 const SizedBox(width: 16),
-                const Text('Waleed',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
-                const Text(' TV',
-                    style: TextStyle(
-                        fontSize: 26, fontWeight: FontWeight.w900, color: kAccent, letterSpacing: -0.5)),
-                const SizedBox(width: 28),
-                _NavText('أفلام', () => widget.onPage(const BrowsePage(type: 'movie')),
-                    focusNode: _navNode, onKey: _navKey),
-                _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series')),
-                    onKey: _navKey),
-                _NavText('عربي', () => widget.onPage(const LanguagePage.arabic()), onKey: _navKey),
-                _NavText('تركي', () => widget.onPage(const LanguagePage.turkish()), onKey: _navKey),
-                _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
-                const Spacer(),
+                if (MediaQuery.sizeOf(context).width > 700) ...[
+                  const Text('Waleed',
+                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
+                  const Text(' TV',
+                      style: TextStyle(
+                          fontSize: 26, fontWeight: FontWeight.w900, color: kAccent, letterSpacing: -0.5)),
+                ],
+                const SizedBox(width: 18),
+                // Tabs scroll sideways when the screen is narrow (iPhone).
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    child: Row(children: [
+                      _NavText('أفلام', () => widget.onPage(const BrowsePage(type: 'movie')),
+                          focusNode: _navNode, onKey: _navKey),
+                      _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series')),
+                          onKey: _navKey),
+                      _NavText('عربي', () => widget.onPage(const LanguagePage.arabic()), onKey: _navKey),
+                      _NavText('تركي', () => widget.onPage(const LanguagePage.turkish()), onKey: _navKey),
+                      _NavText('أنمي', () => widget.onPage(const AnimePage()), onKey: _navKey),
+                      _NavText('جديد ورائج', () => widget.onPage(const NewHotPage()), onKey: _navKey),
+                      _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
+                      _NavText('التصنيفات', () => widget.onPage(const CategoriesPage()), onKey: _navKey),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch, onKey: _navKey),
               ]),
             ),
@@ -651,8 +665,11 @@ class _IconPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 20),
-            const SizedBox(width: 8),
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            if (MediaQuery.sizeOf(context).width > 700)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
           ]),
         ),
       );

@@ -762,13 +762,38 @@ class _SettingsLayout extends StatefulWidget {
 
 class _SettingsLayoutState extends State<_SettingsLayout> {
   static const _order = [
-    'الملفات والمزامنة', 'TorBox', 'التشغيل', 'الترجمات', 'الوصف العربي', 'التقييمات',
-    'Trakt', 'القنوات المباشرة', 'المؤشر', 'فحص المفاتيح', 'التحديثات',
+    'الملفات والمزامنة', 'الإضافات', 'التشغيل', 'Trakt', 'المؤشر', 'التحديثات',
+  ];
+  // Everything that needs a key or a link lives together under "الإضافات".
+  static const _addons = [
+    'TorBox', 'الترجمات', 'الوصف العربي', 'التقييمات', 'القنوات المباشرة', 'فحص المفاتيح',
   ];
   int _sel = 0;
 
   List<_Section> get _sorted {
-    final l = [...widget.sections];
+    final parts = widget.sections.where((s) => _addons.contains(s.title)).toList()
+      ..sort((a, b) => _addons.indexOf(a.title).compareTo(_addons.indexOf(b.title)));
+    final l = [
+      ...widget.sections.where((s) => !_addons.contains(s.title)),
+      if (parts.isNotEmpty)
+        _Section(
+          icon: Icons.extension_rounded,
+          title: 'الإضافات',
+          children: [
+            for (var i = 0; i < parts.length; i++) ...[
+              if (i > 0)
+                Container(height: 1, margin: const EdgeInsets.symmetric(vertical: 22), color: Colors.white10),
+              Row(children: [
+                Icon(parts[i].icon, size: 20, color: kAccent),
+                const SizedBox(width: 10),
+                Text(parts[i].title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ]),
+              const SizedBox(height: 12),
+              ...parts[i].children,
+            ],
+          ],
+        ),
+    ];
     int rank(_Section s) {
       final i = _order.indexOf(s.title);
       return i < 0 ? 99 : i;
