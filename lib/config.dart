@@ -11,8 +11,8 @@ class AppConfig {
   static const String supabaseKey = 'sb_publishable_tMKenBx6zOY2dnmB7XUYpA_1Ko2W9n_';
 
   /// Trakt app (device sign-in). Empty = Trakt hidden.
-  static const String traktClientId = '';
-  static const String traktClientSecret = '';
+  static const String traktClientId = '78b9YAX3O1ljq8n85NDUpsDjBIeAqVmBH7_NAo40V_A';
+  static const String traktClientSecret = ''; // PKCE app: no secret
 
   static List<String> get addonUrls => const [cinemeta, kitsu];
 }

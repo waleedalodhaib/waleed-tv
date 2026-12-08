@@ -14,7 +14,7 @@ class Trakt {
   static final Trakt instance = Trakt._();
   static const _api = 'https://api.trakt.tv';
 
-  bool get available => AppConfig.traktClientId.isNotEmpty && AppConfig.traktClientSecret.isNotEmpty;
+  bool get available => AppConfig.traktClientId.isNotEmpty;
   final user = ValueNotifier<String?>(null);
 
   Map<String, String> _headers([String? token]) => {
@@ -36,7 +36,7 @@ class Trakt {
         body: jsonEncode({
           'refresh_token': p.getString('trakt_refresh'),
           'client_id': AppConfig.traktClientId,
-          'client_secret': AppConfig.traktClientSecret,
+          if (AppConfig.traktClientSecret.isNotEmpty) 'client_secret': AppConfig.traktClientSecret,
           'redirect_uri': 'urn:ietf:wg:oauth:2.0:oob',
           'grant_type': 'refresh_token',
         }));
@@ -98,7 +98,7 @@ class Trakt {
         body: jsonEncode({
           'code': deviceCode,
           'client_id': AppConfig.traktClientId,
-          'client_secret': AppConfig.traktClientSecret,
+          if (AppConfig.traktClientSecret.isNotEmpty) 'client_secret': AppConfig.traktClientSecret,
         }));
     if (r.statusCode == 200) {
       await _saveToken(jsonDecode(r.body) as Map);
