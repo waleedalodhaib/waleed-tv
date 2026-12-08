@@ -176,3 +176,8 @@ class SyncService {
     );
   }
 }
+
+String _clock() {
+  final d = DateTime.now();
+  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
