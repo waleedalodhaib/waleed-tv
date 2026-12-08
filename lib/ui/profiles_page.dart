@@ -9,10 +9,8 @@ import 'widgets.dart';
 class ProfilesPage extends StatefulWidget {
   const ProfilesPage({super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const ProfilesPage(),
-        transitionsBuilder: (_, a, __, c) => FadeTransition(opacity: a, child: c),
-      ));
+  static Future<void> open(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilesPage()));
 
   @override
   State<ProfilesPage> createState() => _ProfilesPageState();

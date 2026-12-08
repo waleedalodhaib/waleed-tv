@@ -83,6 +83,8 @@ class _EdgeSwipeBackState extends State<_EdgeSwipeBack> {
 
   @override
   Widget build(BuildContext context) {
+    // iOS uses the native interactive swipe (page follows the finger).
+    if (Platform.isIOS) return widget.child;
     final w = MediaQuery.sizeOf(context).width;
     final vp = MediaQuery.viewPaddingOf(context);
     return Listener(
@@ -143,11 +145,11 @@ class WaleedTvApp extends StatelessWidget {
       },
       theme: ThemeData(
         useMaterial3: true,
-        // One transition everywhere; going back by swiping is handled by
-        // _EdgeSwipeBack (works from either screen edge).
+        // iPhone/iPad: the native iOS slide, so swiping back drags the page
+        // with your finger and shows the previous one underneath.
         pageTransitionsTheme: const PageTransitionsTheme(builders: {
           TargetPlatform.android: ZoomPageTransitionsBuilder(),
-          TargetPlatform.iOS: ZoomPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         }),
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF080B12),
