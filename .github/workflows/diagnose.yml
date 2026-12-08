@@ -1,0 +1,37 @@
+name: diagnose-android
+on:
+  workflow_dispatch:
+  push:
+    branches: [diagnose]
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Get latest APK
+        run: curl -sL -o app.apk https://github.com/${{ github.repository }}/releases/latest/download/WaleedTV.apk && ls -la app.apk
+      - name: Launch on emulator and capture crash
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r app.apk
+            adb logcat -c
+            adb shell monkey -p com.waleed.waleed_tv -c android.intent.category.LAUNCHER 1 || adb shell am start -n com.waleed.waleed_tv/.MainActivity
+            sleep 25
+            adb logcat -d > logcat.txt || true
+            grep -E "FATAL|AndroidRuntime|E flutter|Exception|Error" -A25 logcat.txt | head -300 || true
+            adb shell pidof com.waleed.waleed_tv && echo APP_RUNNING || echo APP_NOT_RUNNING
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logcat
+          path: logcat.txt
