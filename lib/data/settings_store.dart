@@ -8,6 +8,36 @@ class SettingsStore {
 
   String? _cachedKey;
 
+  /// Keys and links that follow you to every device through sync
+  /// (the user agreed to keep them in his own Supabase, behind his sync code).
+  static const syncedKeys = [
+    'torbox_api_key', 'mdblist_api_key', 'subdl_api_key', 'tmdb_api_key', 'gemini_api_key',
+    'subsync_link', 'm3u_link',
+  ];
+
+  Future<Map<String, String>> syncSnapshot() async {
+    final p = await SharedPreferences.getInstance();
+    return {
+      for (final k in syncedKeys)
+        if ((p.getString(k) ?? '').trim().isNotEmpty) k: p.getString(k)!.trim(),
+    };
+  }
+
+  /// Fills settings this device doesn't have yet. Returns true if anything changed.
+  Future<bool> mergeSync(Map? remote) async {
+    if (remote == null) return false;
+    final p = await SharedPreferences.getInstance();
+    var changed = false;
+    for (final k in syncedKeys) {
+      final v = '${remote[k] ?? ''}'.trim();
+      if (v.isEmpty || (p.getString(k) ?? '').trim().isNotEmpty) continue;
+      await p.setString(k, v);
+      changed = true;
+    }
+    if (changed) _cachedKey = null;
+    return changed;
+  }
+
   Future<String?> torboxKey() async {
     if (_cachedKey != null) return _cachedKey;
     final p = await SharedPreferences.getInstance();

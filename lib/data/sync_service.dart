@@ -11,6 +11,9 @@ import 'favorites_store.dart';
 import 'profiles.dart';
 import 'progress_store.dart';
 import 'smart_store.dart';
+import 'settings_store.dart';
+import '../api/translate.dart';
+import '../api/ratings.dart';
 
 /// Keeps profiles, progress ("where I stopped"), My List and learned choices
 /// the same on every device that uses the same sync code.
@@ -77,6 +80,7 @@ class SyncService {
       'profiles': Profiles.instance.list.map((e) => e.toJson()).toList(),
       'profilesUpdated': await Profiles.instance.updatedAt(),
       'data': perProfile,
+      'settings': await SettingsStore.instance.syncSnapshot(),
       'series': SmartStore.instance.seriesSnapshot,
       'health': SmartStore.instance.healthSnapshot,
     };
@@ -99,6 +103,11 @@ class SyncService {
       }
     }
     await SmartStore.instance.merge(remote['series'] as Map?, remote['health'] as Map?);
+    if (await SettingsStore.instance.mergeSync(remote['settings'] as Map?)) {
+      Translate.instance.reset();
+      RatingsService.instance.reset();
+      news = true;
+    }
     return news;
   }
 

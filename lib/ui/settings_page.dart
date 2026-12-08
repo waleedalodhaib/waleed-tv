@@ -277,6 +277,16 @@ class _SettingsPageState extends State<SettingsPage> {
                         final code = await SyncService.instance.code();
                         setState(() => _syncCode = code);
                         SyncService.instance.start();
+                        await SyncService.instance.syncNow();
+                        _ctrl.text = await SettingsStore.instance.torboxKey() ?? '';
+                        _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
+                        _subdlCtrl.text = await SettingsStore.instance.subdlKey() ?? '';
+                        _tmdbCtrl.text = await SettingsStore.instance.tmdbKey() ?? '';
+                        _geminiCtrl.text = await SettingsStore.instance.geminiKey() ?? '';
+                        _syncCtrl.text = await SettingsStore.instance.subSyncLink() ?? '';
+                        _m3uCtrl.text = await SettingsStore.instance.m3uLink() ?? '';
+                        if (mounted) setState(() {});
+                        if (_ctrl.text.isNotEmpty) _saveKey();
                       }),
                     ]),
                   ] else ...[
