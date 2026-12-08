@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'gemini_models.dart';
+
 import '../data/settings_store.dart';
 import 'ratings.dart';
 
@@ -31,7 +33,9 @@ class KeyCheck {
     final key = await SettingsStore.instance.geminiKey();
     if (key == null) return 'ما فيه مفتاح';
     String last = '';
-    for (final model in const ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
+    final models = await GeminiModels.forKey(key);
+    for (var i = 0; i < models.length && i < 6; i++) {
+      final model = models[i];
       try {
         final r = await http
             .post(
@@ -49,9 +53,15 @@ class KeyCheck {
               }),
             )
             .timeout(const Duration(seconds: 20));
-        if (r.statusCode == 200) return 'يشتغل ✓ ($model)';
+        if (r.statusCode == 200) {
+          GeminiModels.prefer(key, model);
+          return 'يشتغل ✓ ($model)';
+        }
         final j = jsonDecode(utf8.decode(r.bodyBytes));
-        last = 'HTTP ${r.statusCode}: ${j['error']?['message'] ?? ''}';
+        final msg = '${j['error']?['message'] ?? ''}';
+        last = 'HTTP ${r.statusCode}: $msg';
+        final s = GeminiModels.suggested(msg);
+        if (s != null && !models.contains(s)) models.insert(i + 1, s);
       } catch (e) {
         last = 'ما قدرت أوصل لـ Gemini';
       }

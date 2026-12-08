@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+
+import 'gemini_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/settings_store.dart';
@@ -113,12 +115,9 @@ class Translate {
     final prompt = 'ترجم وصف الفيلم أو المسلسل التالي إلى العربية الفصحى بأسلوب طبيعي وسلس، '
         'كأنه مكتوب بالعربية من الأساس. انقل المعنى لا الكلمات، وتجنّب الترجمة الحرفية، '
         'واترك أسماء الأشخاص والأماكن كما تُنطق بالعربية. اكتب الترجمة فقط بدون أي مقدمة.\n\n$english';
-    for (final model in const [
-      'gemini-flash-latest',
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-      'gemini-flash-lite-latest',
-    ]) {
+    final models = await GeminiModels.forKey(key);
+    for (var i = 0; i < models.length && i < 6; i++) {
+      final model = models[i];
       try {
         final r = await http
             .post(
@@ -137,8 +136,13 @@ class Translate {
               }),
             )
             .timeout(const Duration(seconds: 20));
-        if (r.statusCode != 200) continue;
         final j = jsonDecode(utf8.decode(r.bodyBytes));
+        if (r.statusCode != 200) {
+          final s = GeminiModels.suggested('${j['error']?['message'] ?? ''}');
+          if (s != null && !models.contains(s)) models.insert(i + 1, s);
+          continue;
+        }
+        GeminiModels.prefer(key, model);
         final parts = j['candidates']?[0]?['content']?['parts'] as List?;
         final text = parts?.map((p) => '${p['text'] ?? ''}').join().trim();
         if (text != null && text.isNotEmpty) return text;
