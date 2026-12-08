@@ -21,7 +21,7 @@ dependencies:
   archive: '>=3.6.1 <5.0.0'
   youtube_explode_dart: ^2.3.0
   speech_to_text: ^7.0.0
-  background_downloader: ^9.0.0
+  background_downloader: '>=8.8.0 <9.0.0'
 
 dev_dependencies:
   flutter_test:
