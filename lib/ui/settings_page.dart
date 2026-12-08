@@ -202,21 +202,14 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       backgroundColor: kBg,
       body: AmbientBackground(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(40, 30, 40, 60),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(40, 26, 40, 0),
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Header
             Row(children: [
-              TvFocusable(
-                radius: const BorderRadius.all(Radius.circular(30)),
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Container(
-                  color: Colors.white12,
-                  padding: const EdgeInsets.all(10),
-                  child: const Icon(Icons.arrow_forward),
-                ),
-              ),
-              const SizedBox(width: 16),
+              const BackArrow(),
               const Text('الإعدادات', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
               const Spacer(),
               Container(
@@ -229,8 +222,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     style: const TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
               ),
             ]),
-            const SizedBox(height: 24),
-            Wrap(spacing: 20, runSpacing: 20, children: [
+            const SizedBox(height: 20),
+            Expanded(child: _SettingsLayout(sections: <_Section>[
               _Section(
                 icon: Icons.system_update_alt_rounded,
                 title: 'التحديثات',
@@ -560,15 +553,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
-            ]),
-            const SizedBox(height: 30),
-            const Center(
-              child: Text(
-                'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-                style: TextStyle(color: Colors.white30, fontSize: 12),
-              ),
-            ),
+            ])),
           ],
+        ),
         ),
       ),
     );
@@ -583,11 +570,9 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w = MediaQuery.of(context).size.width;
-    final cardW = w > 1100 ? (w - 80 - 20) / 2 : w - 80;
     return Container(
-      width: cardW,
-      padding: const EdgeInsets.all(22),
+      width: double.infinity,
+      padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
         color: const Color(0xFF111A2A).withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(24),
@@ -761,5 +746,187 @@ class _Btn extends StatelessWidget {
         focusScale: 1.05,
         onTap: onTap,
         child: GlassButtonBody(icon: icon, label: label, small: true),
+      );
+}
+
+
+/// Netflix/Shahid-style settings: categories on one side, the chosen
+/// category on the other (moving through the list shows each one).
+/// Narrow screens (iPhone portrait): categories as a scrolling strip on top.
+class _SettingsLayout extends StatefulWidget {
+  final List<_Section> sections;
+  const _SettingsLayout({required this.sections});
+  @override
+  State<_SettingsLayout> createState() => _SettingsLayoutState();
+}
+
+class _SettingsLayoutState extends State<_SettingsLayout> {
+  static const _order = [
+    'الملفات والمزامنة', 'TorBox', 'التشغيل', 'الترجمات', 'الوصف العربي', 'التقييمات',
+    'Trakt', 'القنوات المباشرة', 'المؤشر', 'فحص المفاتيح', 'التحديثات',
+  ];
+  int _sel = 0;
+
+  List<_Section> get _sorted {
+    final l = [...widget.sections];
+    int rank(_Section s) {
+      final i = _order.indexOf(s.title);
+      return i < 0 ? 99 : i;
+    }
+    l.sort((a, b) => rank(a).compareTo(rank(b)));
+    return l;
+  }
+
+  Widget _content(_Section s) => ListView(
+        padding: EdgeInsets.only(bottom: 40 + MediaQuery.viewPaddingOf(context).bottom),
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: KeyedSubtree(key: ValueKey(s.title), child: s),
+          ),
+          const SizedBox(height: 26),
+          const Text('This product uses the TMDB API but is not endorsed or certified by TMDB.',
+              style: TextStyle(color: Colors.white24, fontSize: 11)),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _sorted;
+    if (_sel >= list.length) _sel = 0;
+    final wide = MediaQuery.sizeOf(context).width > 760;
+    if (!wide) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          height: 50,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: list.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => _NavChip(
+              icon: list[i].icon,
+              label: list[i].title,
+              selected: i == _sel,
+              onTap: () => setState(() => _sel = i),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Expanded(child: _content(list[_sel])),
+      ]);
+    }
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+        width: 290,
+        child: ListView(children: [
+          for (var i = 0; i < list.length; i++)
+            _NavItem(
+              autofocus: i == 0,
+              icon: list[i].icon,
+              label: list[i].title,
+              selected: i == _sel,
+              onFocus: () => setState(() => _sel = i),
+            ),
+        ]),
+      ),
+      Container(
+        width: 1,
+        margin: const EdgeInsets.symmetric(horizontal: 22),
+        color: Colors.white10,
+      ),
+      Expanded(child: _content(list[_sel])),
+    ]);
+  }
+}
+
+class _NavItem extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool autofocus;
+  final VoidCallback onFocus;
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onFocus,
+    this.autofocus = false,
+  });
+  @override
+  State<_NavItem> createState() => _NavItemState();
+}
+
+class _NavItemState extends State<_NavItem> {
+  bool _focused = false;
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.selected || _focused;
+    final color = on ? Colors.white : Colors.white.withValues(alpha: 0.55);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: TvFocusable(
+        autofocus: widget.autofocus,
+        focusScale: 1.0,
+        radius: const BorderRadius.all(Radius.circular(14)),
+        onFocus: (f) {
+          setState(() => _focused = f);
+          if (f) widget.onFocus();
+        },
+        onTap: widget.onFocus,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          color: widget.selected ? Colors.white.withValues(alpha: 0.06) : Colors.transparent,
+          child: Row(children: [
+            Icon(widget.icon, size: 22, color: on ? kAccent : color),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(widget.label,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                    color: color,
+                  )),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 3,
+              height: widget.selected ? 22 : 0,
+              decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(2)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _NavChip({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => TvFocusable(
+        focusScale: 1.04,
+        radius: const BorderRadius.all(Radius.circular(14)),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white.withValues(alpha: 0.92) : Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: selected ? const Color(0xFF0B0F18) : Colors.white70),
+            const SizedBox(width: 6),
+            Text(label,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: selected ? const Color(0xFF0B0F18) : Colors.white,
+                )),
+          ]),
+        ),
       );
 }

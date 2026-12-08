@@ -52,7 +52,11 @@ class StreamsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(episodeLabel == null ? meta.name : '${meta.name} · $episodeLabel')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const Center(child: BackArrow()),
+        title: Text(episodeLabel == null ? meta.name : '${meta.name} · $episodeLabel'),
+      ),
       body: StreamBuilder<List<StreamItem>>(
         stream: Stremio.instance.streams(type, videoId),
         builder: (context, snap) {

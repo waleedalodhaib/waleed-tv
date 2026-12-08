@@ -134,16 +134,7 @@ class _Header extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(40, 24, 40, 4),
           child: Row(children: [
-            TvFocusable(
-              radius: const BorderRadius.all(Radius.circular(30)),
-              onTap: () => Navigator.of(context).maybePop(),
-              child: Container(
-                color: Colors.white12,
-                padding: const EdgeInsets.all(10),
-                child: const Icon(Icons.arrow_forward),
-              ),
-            ),
-            const SizedBox(width: 16),
+            const BackArrow(),
             Text(title, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
           ]),
         ),

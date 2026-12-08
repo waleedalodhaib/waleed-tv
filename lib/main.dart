@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +27,45 @@ Future<void> main() async {
 }
 
 final _nav = GlobalKey<NavigatorState>();
+final _canPop = _CanPopObserver();
+
+/// Tracks whether there is a page to go back to.
+class _CanPopObserver extends NavigatorObserver {
+  final can = ValueNotifier<bool>(false);
+  void _update() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        can.value = _nav.currentState?.canPop() ?? false;
+      });
+  @override
+  void didPush(Route route, Route? previousRoute) => _update();
+  @override
+  void didPop(Route route, Route? previousRoute) => _update();
+  @override
+  void didRemove(Route route, Route? previousRoute) => _update();
+  @override
+  void didReplace({Route? newRoute, Route? oldRoute}) => _update();
+}
+
+/// iPhone/iPad: a small back arrow on every page, so you never get stuck.
+class _FloatingBack extends StatelessWidget {
+  const _FloatingBack();
+  @override
+  Widget build(BuildContext context) {
+    final vp = MediaQuery.viewPaddingOf(context);
+    return ValueListenableBuilder<bool>(
+      valueListenable: _canPop.can,
+      builder: (_, can, __) => !can
+          ? const SizedBox.shrink()
+          : Positioned(
+              top: vp.top + 10,
+              right: vp.right + 14,
+              child: GestureDetector(
+                onTap: () => _nav.currentState?.maybePop(),
+                child: const BackArrowBody(),
+              ),
+            ),
+    );
+  }
+}
 
 /// Swipe in from the left or right edge of the screen to go back
 /// (instead of pressing ✕ or the back arrow).
@@ -123,9 +164,13 @@ class WaleedTvApp extends StatelessWidget {
       // iPhone/iPad: keep everything clear of the Dynamic Island, notch,
       // rounded corners and the home bar (TV boxes have no such insets).
       navigatorKey: _nav,
+      navigatorObservers: [_canPop],
       builder: (context, child) => _EdgeSwipeBack(
         navigator: _nav,
-        child: TvPointerOverlay(child: child ?? const SizedBox()),
+        child: Stack(children: [
+          TvPointerOverlay(child: child ?? const SizedBox()),
+          if (Platform.isIOS) const _FloatingBack(),
+        ]),
       ),
       home: const HomePage(),
     );

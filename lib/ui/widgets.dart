@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -777,4 +778,43 @@ Future<String?> askText(BuildContext context, {required String hint, String init
   );
   final t = r?.trim();
   return (t == null || t.isEmpty) ? null : t;
+}
+
+
+/// Small, clean back arrow used at the top of pages (TV). On iPhone/iPad a
+/// floating one is always shown instead (see main.dart), so this hides there.
+class BackArrow extends StatelessWidget {
+  const BackArrow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // iPhone/iPad: leave room for the floating arrow instead.
+    if (Platform.isIOS) return const SizedBox(width: 52, height: 40);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 14),
+      child: TvFocusable(
+        radius: const BorderRadius.all(Radius.circular(20)),
+        focusScale: 1.1,
+        onTap: () => Navigator.of(context).maybePop(),
+        child: const BackArrowBody(),
+      ),
+    );
+  }
+}
+
+class BackArrowBody extends StatelessWidget {
+  const BackArrowBody({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.35),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        alignment: Alignment.center,
+        // RTL: "back" points to the right.
+        child: const Icon(Icons.arrow_forward_ios_rounded, size: 17, color: Colors.white),
+      );
 }

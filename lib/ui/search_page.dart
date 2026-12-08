@@ -39,7 +39,12 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: AppBar(title: const Text('بحث'), backgroundColor: Colors.transparent),
+      appBar: AppBar(
+        title: const Text('بحث'),
+        backgroundColor: Colors.transparent,
+        automaticallyImplyLeading: false,
+        leading: const Center(child: BackArrow()),
+      ),
       body: Column(
         children: [
           Padding(

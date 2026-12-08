@@ -353,16 +353,7 @@ class _PageHeader extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: rowPadding(context, 0).copyWith(top: 24, bottom: 4),
         child: Row(children: [
-          TvFocusable(
-            radius: const BorderRadius.all(Radius.circular(30)),
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Container(
-              color: Colors.white12,
-              padding: const EdgeInsets.all(10),
-              child: const Icon(Icons.arrow_forward),
-            ),
-          ),
-          const SizedBox(width: 16),
+          const BackArrow(),
           Text(title, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
         ]),
       );
