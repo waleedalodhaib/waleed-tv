@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/gestures.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'data/smart_store.dart';
+import 'data/crash_log.dart';
 import 'data/profiles.dart';
 import 'data/sync_service.dart';
 import 'api/trakt.dart';
@@ -19,12 +21,48 @@ import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
-  await TvPointer.instance.load();
-  await SmartStore.instance.load();
-  await Profiles.instance.load();
-  SyncService.instance.start();
-  Trakt.instance.loadUser();
+  // Never leave a blank screen: show what went wrong and report it.
+  FlutterError.onError = (d) {
+    FlutterError.presentError(d);
+    CrashLog.add('${d.exceptionAsString()}\n${d.stack}');
+  };
+  PlatformDispatcher.instance.onError = (e, st) {
+    CrashLog.add('$e\n$st');
+    return true;
+  };
+  ErrorWidget.builder = (d) => Material(
+        color: const Color(0xFF080B12),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('صار خطأ في هذا الجزء (انرسل تلقائيًا للإصلاح):\n${d.exceptionAsString()}',
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(color: Colors.white70, fontSize: 14)),
+          ),
+        ),
+      );
+  Future<void> safe(Future<void> Function() f, String what) async {
+    try {
+      await f().timeout(const Duration(seconds: 8));
+    } catch (e, st) {
+      CrashLog.add('startup $what: $e\n$st');
+    }
+  }
+
+  try {
+    MediaKit.ensureInitialized();
+  } catch (e, st) {
+    CrashLog.add('MediaKit: $e\n$st');
+  }
+  await safe(TvPointer.instance.load, 'pointer');
+  await safe(SmartStore.instance.load, 'smart');
+  await safe(Profiles.instance.load, 'profiles');
+  try {
+    SyncService.instance.start();
+    Trakt.instance.loadUser();
+  } catch (e, st) {
+    CrashLog.add('startup services: $e\n$st');
+  }
   HardwareKeyboard.instance.addHandler(OkGuard.handle);
   runApp(const WaleedTvApp());
 }
