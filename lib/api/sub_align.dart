@@ -126,3 +126,7 @@ class SubAlign {
     });
   }
 }
+
+
+/// Entry point for compute(): [sub starts, ref starts] -> (scale, offset)?
+(double, double)? alignSubtitles(List<List<double>> args) => SubAlign.find(args[0], args[1]);

@@ -38,15 +38,19 @@ class GeminiModels {
       return (a.contains('lite') ? 1 : 0).compareTo(b.contains('lite') ? 1 : 0);
     });
     final out = [
-      ...found.take(4),
+      ...found.take(6),
       'gemini-flash-latest',
+      'gemini-flash-lite-latest',
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
       'gemini-3.8-flash',
-      'gemini-2.5-flash',
     ].toSet().toList();
     _cache = out;
     _cacheKey = key;
     return out;
   }
+
+  static void drop(String model) => _cache?.remove(model);
 
   /// When Google answers "use models/X instead", remember X.
   static String? suggested(String errorMessage) =>

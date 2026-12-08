@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -18,6 +18,7 @@ import '../data/settings_store.dart';
 import 'playback.dart';
 import '../data/smart_store.dart';
 import '../data/sync_service.dart';
+import '../data/crash_log.dart';
 import '../api/aniskip.dart';
 import '../api/tmdb.dart';
 import 'tv_pointer.dart';
@@ -67,9 +68,11 @@ class _PlayerPageState extends State<PlayerPage> {
   );
   late final VideoController _video = VideoController(
     _player,
-    configuration: Platform.isAndroid
-        // Decode and draw straight on the hardware surface: smooth 4K/HEVC on TV boxes.
+    configuration: Platform.isAndroid && widget.stream.rank >= 4
+        // 4K: draw straight on the hardware surface (smoothest on TV boxes).
         ? const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec')
+        // Up to 1080p: hardware decoding, but mpv paces the frames itself so the
+        // picture stays locked to the sound (accurate lip-sync).
         : const VideoControllerConfiguration(enableHardwareAcceleration: true),
   );
 
@@ -341,12 +344,15 @@ class _PlayerPageState extends State<PlayerPage> {
     var synced = false;
     final ref = await _reference();
     if (ref != null) {
-      final sub = SubAlign.starts(text);
-      // Heavy search: run it off the UI thread so playback stays smooth.
-      final fit = await Isolate.run(() => SubAlign.find(sub, ref));
-      if (fit != null) {
-        text = SubAlign.apply(text, fit.$1, fit.$2);
-        synced = true;
+      try {
+        // Off the UI thread so playback stays smooth.
+        final fit = await compute(alignSubtitles, [SubAlign.starts(text), ref]);
+        if (fit != null) {
+          text = SubAlign.apply(text, fit.$1, fit.$2);
+          synced = true;
+        }
+      } catch (_) {
+        // If syncing fails, still show the subtitle as it is.
       }
     }
     await _player.setSubtitleTrack(SubtitleTrack.data(text, title: s.label, language: s.lang));
@@ -422,11 +428,19 @@ class _PlayerPageState extends State<PlayerPage> {
     //    Tries the best-matching releases until one lines up.
     final sdAr = subdl.where((s) => s.lang == 'ara').toList();
     for (final s in sdAr.take(4)) {
-      if (await _useSubdl(s, quiet: true)) return;
+      try {
+        if (await _useSubdl(s, quiet: true)) return;
+      } catch (e, st) {
+        CrashLog.add('subdl: $e\n$st');
+      }
     }
     if (sdAr.isNotEmpty) {
-      await _useSubdl(sdAr.first, quiet: true); // not synced, still the best match
-      return;
+      try {
+        await _useSubdl(sdAr.first, quiet: true); // not synced, still the best match
+        if (_subLabel != 'بدون') return;
+      } catch (e, st) {
+        CrashLog.add('subdl: $e\n$st');
+      }
     }
     // 2) No SubDL Arabic: Subtitle Sync Arabic, then the file's own, then OpenSubtitles.
     final syncedAr = synced.where((s) => s.lang == 'ara').firstOrNull;
@@ -758,10 +772,19 @@ class _PlayerPageState extends State<PlayerPage> {
         _preview = p;
         _previewVideo = VideoController(
           p,
-          configuration: const VideoControllerConfiguration(width: 320, height: 180),
+          configuration: const VideoControllerConfiguration(
+              width: 320, height: 180, enableHardwareAcceleration: false),
         );
         await p.setVolume(0);
-        await _mpv(p, {'aid': 'no', 'sid': 'no', 'hr-seek': 'no', 'cache': 'yes'});
+        await _mpv(p, {
+          'aid': 'no',
+          'sid': 'no',
+          'hr-seek': 'no',
+          'cache': 'yes',
+          'hwdec': 'no', // hardware frames can't be captured
+          'vd-lavc-skiploopfilter': 'all',
+          'vd-lavc-fast': 'yes',
+        });
         await p.open(Media(widget.url, httpHeaders: widget.stream.headers), play: false);
         await p.stream.duration.firstWhere((d) => d > Duration.zero).timeout(
               const Duration(seconds: 20),
@@ -769,7 +792,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       final p = _preview!;
       await p.seek(t);
-      await Future.delayed(const Duration(milliseconds: 450));
+      await Future.delayed(const Duration(milliseconds: 700));
       if (_scrubTarget == null && _thumbAt != null) return;
       final img = await p.screenshot(format: 'image/jpeg');
       if (img != null && mounted) {

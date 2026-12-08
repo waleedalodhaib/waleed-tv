@@ -33,8 +33,8 @@ class KeyCheck {
     final key = await SettingsStore.instance.geminiKey();
     if (key == null) return 'ما فيه مفتاح';
     String last = '';
-    final models = await GeminiModels.forKey(key);
-    for (var i = 0; i < models.length && i < 6; i++) {
+    final models = [...await GeminiModels.forKey(key)];
+    for (var i = 0; i < models.length && i < 12; i++) {
       final model = models[i];
       try {
         final r = await http
@@ -61,7 +61,11 @@ class KeyCheck {
         final msg = '${j['error']?['message'] ?? ''}';
         last = 'HTTP ${r.statusCode}: $msg';
         final s = GeminiModels.suggested(msg);
-        if (s != null && !models.contains(s)) models.insert(i + 1, s);
+        if (s != null) {
+          models.remove(s);
+          models.insert(i + 1, s);
+        }
+        if (r.statusCode == 404) GeminiModels.drop(model);
       } catch (e) {
         last = 'ما قدرت أوصل لـ Gemini';
       }

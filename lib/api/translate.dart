@@ -115,8 +115,8 @@ class Translate {
     final prompt = 'ترجم وصف الفيلم أو المسلسل التالي إلى العربية الفصحى بأسلوب طبيعي وسلس، '
         'كأنه مكتوب بالعربية من الأساس. انقل المعنى لا الكلمات، وتجنّب الترجمة الحرفية، '
         'واترك أسماء الأشخاص والأماكن كما تُنطق بالعربية. اكتب الترجمة فقط بدون أي مقدمة.\n\n$english';
-    final models = await GeminiModels.forKey(key);
-    for (var i = 0; i < models.length && i < 6; i++) {
+    final models = [...await GeminiModels.forKey(key)];
+    for (var i = 0; i < models.length && i < 12; i++) {
       final model = models[i];
       try {
         final r = await http
@@ -139,7 +139,11 @@ class Translate {
         final j = jsonDecode(utf8.decode(r.bodyBytes));
         if (r.statusCode != 200) {
           final s = GeminiModels.suggested('${j['error']?['message'] ?? ''}');
-          if (s != null && !models.contains(s)) models.insert(i + 1, s);
+          if (s != null) {
+          models.remove(s);
+          models.insert(i + 1, s);
+        }
+        if (r.statusCode == 404) GeminiModels.drop(model);
           continue;
         }
         GeminiModels.prefer(key, model);

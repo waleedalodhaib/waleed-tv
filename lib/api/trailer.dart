@@ -20,7 +20,17 @@ class Trailers {
           if (t.isNotEmpty) return t;
         }
         final full = await Stremio.instance.meta(m.type, m.id);
-        return full?.trailers ?? const [];
+        if (full != null && full.trailers.isNotEmpty) return full.trailers;
+        // Nothing listed anywhere (e.g. older Arabic series): search YouTube.
+        try {
+          final year = (m.releaseInfo ?? full?.releaseInfo ?? '').split(RegExp(r'[^0-9]')).first;
+          final arabic = RegExp(r'[\u0600-\u06FF]').hasMatch(m.name);
+          final q = '${m.name} $year ${arabic ? 'اعلان' : 'trailer'}'.replaceAll(RegExp(r'\s+'), ' ');
+          final res = await _yt.search.search(q);
+          return res.take(2).map((v) => v.id.value).toList();
+        } catch (_) {
+          return const [];
+        }
       });
 
   /// (video url, audio url). [muted] picks a light video-only stream.
