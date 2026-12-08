@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -112,6 +112,10 @@ class SyncService {
   }
 
   /// Pull, merge, push. Safe to call any time.
+  bool _dirty = true; // local changes not yet sent
+  AppLifecycleListener? _life;
+
+  /// Pull, merge, push (push only when this device has something new).
   Future<bool> syncNow() async {
     if (!available || _busy) return false;
     final c = await code();
@@ -120,7 +124,10 @@ class SyncService {
     try {
       final remote = await _pull(c);
       final news = remote != null && await _merge(remote);
-      await _push(c, await _snapshot());
+      if (_dirty || remote == null) {
+        _dirty = false;
+        await _push(c, await _snapshot());
+      }
       status.value = 'آخر مزامنة: ${_clock()}';
       if (news) changed.value++;
       return true;
@@ -132,20 +139,40 @@ class SyncService {
     }
   }
 
-  void pushSoon() {
+  /// Something changed here (progress, list…): send it shortly.
+  void pushSoon({Duration after = const Duration(seconds: 20)}) {
+    _dirty = true;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 45), syncNow);
+    _debounce = Timer(after, syncNow);
   }
 
+  /// Send right away (e.g. you stopped watching).
+  Future<void> pushNow() async {
+    _dirty = true;
+    _debounce?.cancel();
+    await syncNow();
+  }
+
+  void _loop(bool on) {
+    _periodic?.cancel();
+    if (on) _periodic = Timer.periodic(const Duration(seconds: 20), (_) => syncNow());
+  }
+
+  /// Near-live: checks every 20 s while the app is open, and the moment it
+  /// comes back to the screen — so stopping on the TV shows up on the iPhone.
   void start() {
     if (!available) return;
     syncNow();
-    _periodic?.cancel();
-    _periodic = Timer.periodic(const Duration(minutes: 3), (_) => syncNow());
+    _loop(true);
+    _life ??= AppLifecycleListener(
+      onResume: () {
+        syncNow();
+        _loop(true);
+      },
+      onPause: () {
+        _loop(false);
+        if (_dirty) syncNow();
+      },
+    );
   }
-}
-
-String _clock() {
-  final d = DateTime.now();
-  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }

@@ -210,6 +210,9 @@ class _PlayerPageState extends State<PlayerPage> {
         _watch.start();
       } else {
         _watch.stop();
+        if (_startedPlaying) {
+          _save().then((_) => SyncService.instance.pushSoon(after: const Duration(seconds: 3)));
+        }
       }
     }));
     _subscriptions.add(_player.stream.position.listen(_onPosition));
@@ -950,7 +953,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     Screensaver.release();
     _save();
-    Future.delayed(const Duration(seconds: 2), SyncService.instance.syncNow);
+    Future.delayed(const Duration(milliseconds: 800), SyncService.instance.pushNow);
     SmartStore.instance.report(widget.stream.title,
         stalls: _stalls, minutes: _watch.elapsed.inSeconds / 60);
     for (final t in [_saveTimer, _hideTimer, _commitTimer, _previewTimer]) {
