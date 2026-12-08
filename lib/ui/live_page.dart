@@ -68,7 +68,10 @@ class _LivePageState extends State<LivePage> {
             }
             var first = true;
             return ListView(padding: const EdgeInsets.fromLTRB(40, 30, 40, 60), children: [
-              const Text('قنوات مباشرة', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+              const Row(children: [
+                BackArrow(),
+                Text('قنوات مباشرة', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+              ]),
               for (final g in groups.entries) ...[
                 const SizedBox(height: 22),
                 Text(g.key, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),

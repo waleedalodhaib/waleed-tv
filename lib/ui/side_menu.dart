@@ -19,6 +19,7 @@ import 'rows.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
+import 'sections.dart';
 
 // ===================================================================
 // Lists shared by the rail, the Categories page and the rows pages
@@ -91,7 +92,7 @@ Future<List<MetaItem>> languageTitles(String code) =>
 // ===================================================================
 
 Future<void> showSideMenu(BuildContext context) async {
-  final page = await showGeneralDialog<Widget>(
+  final picked = await showGeneralDialog<Object>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'menu',
@@ -107,8 +108,10 @@ Future<void> showSideMenu(BuildContext context) async {
       ),
     ),
   );
-  if (page != null && context.mounted) {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  if (picked is String) {
+    Sections.current.value = picked; // switch section in place
+  } else if (picked is Widget && context.mounted) {
+    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => picked));
   }
 }
 
@@ -133,19 +136,20 @@ class _RailState extends State<_Rail> {
     final h = MediaQuery.sizeOf(context).height;
     final p = Profiles.instance.current.value;
     final phone = Platform.isIOS;
-    final items = <(IconData, String, Widget? Function())>[
-      if (!phone) (Icons.search_rounded, 'بحث', () => const SearchPage()),
-      if (!phone) (Icons.home_rounded, 'الرئيسية', () => null),
-      (Icons.tv_rounded, 'مسلسلات', () => const BrowsePage(type: 'series')),
-      (Icons.movie_rounded, 'أفلام', () => const BrowsePage(type: 'movie')),
-      (Icons.auto_awesome_rounded, 'أنمي', () => const AnimePage()),
-      (Icons.language_rounded, 'عربي', () => const LanguagePage.arabic()),
-      (Icons.flag_rounded, 'تركي', () => const LanguagePage.turkish()),
-      if (!phone) (Icons.local_fire_department_rounded, 'جديد ورائج', () => const NewHotPage()),
-      if (!phone) (Icons.bookmark_rounded, 'قائمتي', () => const MyListPage()),
-      (Icons.live_tv_rounded, 'قنوات مباشرة', () => const LivePage()),
-      (Icons.grid_view_rounded, 'التصنيفات', () => const CategoriesPage()),
+    final items = <(IconData, String, String)>[
+      if (!phone) (Icons.search_rounded, 'بحث', 'search'),
+      (Icons.home_rounded, 'الرئيسية', 'home'),
+      (Icons.tv_rounded, 'مسلسلات', 'series'),
+      (Icons.movie_rounded, 'أفلام', 'movies'),
+      (Icons.auto_awesome_rounded, 'أنمي', 'anime'),
+      (Icons.language_rounded, 'عربي', 'arabic'),
+      (Icons.flag_rounded, 'تركي', 'turkish'),
+      if (!phone) (Icons.local_fire_department_rounded, 'جديد ورائج', 'newhot'),
+      if (!phone) (Icons.bookmark_rounded, 'قائمتي', 'mylist'),
+      (Icons.live_tv_rounded, 'قنوات مباشرة', 'live'),
+      (Icons.grid_view_rounded, 'التصنيفات', 'categories'),
     ];
+    final cur = Sections.current.value;
     return Focus(
       onKeyEvent: _onKey,
       child: Material(
@@ -201,17 +205,11 @@ class _RailState extends State<_Rail> {
                         SizedBox(height: phone ? 10 : 26),
                         for (var i = 0; i < items.length; i++)
                           _RailItem(
-                            autofocus: i == (phone ? 0 : 1),
+                            autofocus: items[i].$3 == cur,
+                            selected: items[i].$3 == cur,
                             icon: items[i].$1,
                             label: items[i].$2,
-                            onTap: () {
-                              final page = items[i].$3();
-                              if (page == null) {
-                                Navigator.of(context).pop();
-                              } else {
-                                _go(page);
-                              }
-                            },
+                            onTap: () => Navigator.of(context).pop(items[i].$3),
                           ),
                       ]),
                       if (!phone)
@@ -242,6 +240,7 @@ class _RailItem extends StatefulWidget {
   final VoidCallback onTap;
   final bool autofocus;
   final bool small;
+  final bool selected;
   const _RailItem({
     this.icon,
     this.leading,
@@ -249,6 +248,7 @@ class _RailItem extends StatefulWidget {
     required this.onTap,
     this.autofocus = false,
     this.small = false,
+    this.selected = false,
   });
 
   @override
@@ -260,7 +260,8 @@ class _RailItemState extends State<_RailItem> {
 
   @override
   Widget build(BuildContext context) {
-    final color = _focused ? Colors.white : Colors.white.withValues(alpha: 0.55);
+    final on = _focused || widget.selected;
+    final color = on ? Colors.white : Colors.white.withValues(alpha: 0.55);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: TvFocusable(
@@ -290,7 +291,7 @@ class _RailItemState extends State<_RailItem> {
             AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               width: 4,
-              height: _focused ? 26 : 0,
+              height: on ? 26 : 0,
               decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(2)),
             ),
           ]),

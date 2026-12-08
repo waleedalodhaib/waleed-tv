@@ -15,6 +15,7 @@ import 'data/sync_service.dart';
 import 'api/trakt.dart';
 import 'ui/home_page.dart';
 import 'ui/app_shell.dart';
+import 'ui/sections.dart';
 import 'ui/screensaver.dart';
 import 'ui/tv_pointer.dart';
 import 'ui/widgets.dart';
@@ -240,7 +241,7 @@ class WaleedTvApp extends StatelessWidget {
           if (Platform.isIOS) const _FloatingBack(),
         ]),
       ),
-      home: Platform.isIOS ? const AppShell() : const HomePage(),
+      home: Platform.isIOS ? const AppShell() : const SectionHost(),
     );
   }
 }

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/profiles.dart';
 import 'browse_page.dart' show MyListPage;
 import 'downloads_page.dart';
-import 'home_page.dart';
+import 'sections.dart';
 import 'profiles_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -35,7 +35,7 @@ class _AppShellState extends State<AppShell> {
   ];
 
   Widget _root(int i) => switch (i) {
-        0 => const HomePage(),
+        0 => const SectionHost(),
         1 => const NewHotPage(),
         2 => const SearchPage(),
         3 => const MyListPage(),
@@ -44,7 +44,12 @@ class _AppShellState extends State<AppShell> {
 
   void _select(int i) {
     if (i == _tab) {
-      _keys[i].currentState?.popUntil((r) => r.isFirst);
+      final nav = _keys[i].currentState;
+      if (nav != null && nav.canPop()) {
+        nav.popUntil((r) => r.isFirst);
+      } else if (i == 0) {
+        Sections.current.value = 'home'; // tap Home again: back to the main page
+      }
       return;
     }
     setState(() {

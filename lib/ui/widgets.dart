@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 
 import '../api/ratings.dart';
 import 'tv_pointer.dart';
+import 'sections.dart';
+import 'side_menu.dart' show showSideMenu;
 
 const kAccent = Color(0xFF38BDF8); // sky blue
 const kBg = Color(0xFF080B12);
@@ -788,6 +790,28 @@ class BackArrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (SectionScope.of(context)) {
+      // Section root: the corner button opens the side menu.
+      final body = Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.35),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: const Icon(Icons.menu_rounded, size: 20, color: Colors.white),
+      );
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 14),
+        child: TvFocusable(
+          radius: const BorderRadius.all(Radius.circular(20)),
+          focusScale: 1.1,
+          onTap: () => showSideMenu(context),
+          child: body,
+        ),
+      );
+    }
     // iPhone/iPad: leave room for the floating arrow instead.
     if (Platform.isIOS) return const SizedBox(width: 52, height: 40);
     return Padding(
