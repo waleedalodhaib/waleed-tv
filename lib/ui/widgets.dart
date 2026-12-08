@@ -46,6 +46,40 @@ class AmbientBackground extends StatelessWidget {
   }
 }
 
+/// After a press-and-hold opens a menu, the remote keeps sending OK while the
+/// button is still held. Without this, that OK would instantly press the first
+/// item of the menu (e.g. "play"). The guard swallows OK until it is released.
+class OkGuard {
+  static bool _active = false;
+  static Timer? _timer;
+  static bool get active => _active;
+
+  static bool isOk(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.select ||
+      k == LogicalKeyboardKey.enter ||
+      k == LogicalKeyboardKey.numpadEnter ||
+      k == LogicalKeyboardKey.gameButtonA;
+
+  static void arm() {
+    _active = true;
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 3), () => _active = false);
+  }
+
+  /// HardwareKeyboard handler: true = swallowed.
+  static bool handle(KeyEvent e) {
+    if (!_active || !isOk(e.logicalKey)) return false;
+    _timer?.cancel();
+    if (e is KeyUpEvent) {
+      // Down/up pairs while holding: stay armed a moment after each release.
+      _timer = Timer(const Duration(milliseconds: 400), () => _active = false);
+    } else {
+      _timer = Timer(const Duration(seconds: 2), () => _active = false);
+    }
+    return true;
+  }
+}
+
 /// A focusable, clickable tile. Focused: slightly bigger with an accent ring.
 /// Press = open; press-and-hold (remote OK or touch) = options menu.
 class TvFocusable extends StatefulWidget {
@@ -110,6 +144,8 @@ class _TvFocusableState extends State<TvFocusable> {
         _holdTimer = Timer(const Duration(milliseconds: 550), () {
           if (_holding && !_longFired) {
             _longFired = true;
+            _holding = false;
+            OkGuard.arm(); // the rest of this hold must not press the menu
             HapticFeedback.mediumImpact();
             widget.onLongPress!();
           }
@@ -146,7 +182,12 @@ class _TvFocusableState extends State<TvFocusable> {
               autofocus: widget.autofocus,
               borderRadius: widget.radius,
               onTap: widget.onTap,
-              onLongPress: widget.onLongPress,
+              onLongPress: widget.onLongPress == null
+                  ? null
+                  : () {
+                      OkGuard.arm();
+                      widget.onLongPress!();
+                    },
               onFocusChange: (f) {
                 setState(() => _focused = f);
                 widget.onFocus?.call(f);

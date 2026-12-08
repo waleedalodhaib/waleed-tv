@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'widgets.dart';
+
 /// A mouse-style pointer for the TV remote.
 /// Arrows move it, OK clicks, holding an arrow at the screen edge scrolls,
 /// Back works as usual. Turned off inside the video player.
@@ -121,6 +123,20 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
       }
       _repeat = e is KeyRepeatEvent ? _repeat + 1 : 0;
       _move(dir);
+      return true;
+    }
+
+    if (isOk && OkGuard.active) {
+      // A menu just opened from press-and-hold: finish the touch, press nothing new.
+      if (e is KeyUpEvent && _down) {
+        _upTimer?.cancel();
+        _down = false;
+        GestureBinding.instance.handlePointerEvent(PointerCancelEvent(
+          pointer: _pointerId,
+          position: _p.position.value,
+          kind: PointerDeviceKind.touch,
+        ));
+      }
       return true;
     }
 
