@@ -19,6 +19,7 @@ dependencies:
   media_kit_libs_video: ^1.0.5
   ota_update: ^7.1.0
   archive: '>=3.6.1 <5.0.0'
+  youtube_explode_dart: ^2.3.0
 
 dev_dependencies:
   flutter_test:

@@ -9,6 +9,9 @@ import 'radial_menu.dart';
 import 'rows.dart';
 import '../api/translate.dart';
 import 'widgets.dart';
+import 'trailer_page.dart';
+import 'browse_page.dart';
+import '../api/tmdb.dart';
 
 class DetailsPage extends StatefulWidget {
   final String type;
@@ -200,6 +203,11 @@ class _DetailsPageState extends State<DetailsPage> {
                         onTap: () => _play(m, list: true),
                       ),
                     _Button(
+                      icon: Icons.movie_outlined,
+                      label: 'الإعلان',
+                      onTap: () => TrailerPage.open(context, m),
+                    ),
+                    _Button(
                       icon: _fav ? Icons.favorite : Icons.favorite_border,
                       label: _fav ? 'في مفضلتي' : 'أضف للمفضلة',
                       onTap: () async {
@@ -308,6 +316,7 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                       ),
                   ],
+                  if (m.id.startsWith('tt')) _CastRow(imdb: m.id, type: widget.type),
                   if (m.genres.isNotEmpty) _MoreLikeThis(type: widget.type, genre: m.genres.first, exclude: m.id),
                 ],
               ),
@@ -366,5 +375,75 @@ class _Button extends StatelessWidget {
                     color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16)),
           ]),
         ),
+      );
+}
+
+
+/// Cast photos; choosing a person opens everything they appeared in.
+class _CastRow extends StatelessWidget {
+  final String imdb;
+  final String type;
+  const _CastRow({required this.imdb, required this.type});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<(String, String, String?, int)>>(
+        future: Tmdb.instance.cast(imdb, type),
+        builder: (context, snap) {
+          final cast = snap.data ?? const [];
+          if (cast.isEmpty) return const SizedBox();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(height: 26),
+            const Text('طاقم التمثيل', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            SizedBox(
+              height: 190,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                itemCount: cast.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 18),
+                itemBuilder: (_, i) {
+                  final (name, role, photo, id) = cast[i];
+                  return SizedBox(
+                    width: 110,
+                    child: Column(children: [
+                      TvFocusable(
+                        radius: const BorderRadius.all(Radius.circular(60)),
+                        focusScale: 1.1,
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => CollectionPage(
+                            title: name,
+                            type: 'movie',
+                            load: () => Tmdb.instance.personWorks(id),
+                          ),
+                        )),
+                        child: SizedBox(
+                          width: 96,
+                          height: 96,
+                          child: photo == null
+                              ? Container(
+                                  color: Colors.white10,
+                                  child: const Icon(Icons.person_rounded, size: 44, color: Colors.white38))
+                              : NetImage(photo, cacheWidth: 200),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                      Text(role,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    ]),
+                  );
+                },
+              ),
+            ),
+          ]);
+        },
       );
 }

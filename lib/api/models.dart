@@ -119,7 +119,11 @@ class MetaItem {
   final List<String> genres;
   final List<Episode> videos;
 
+  /// YouTube ids of trailers (from Cinemeta's trailers / trailerStreams).
+  final List<String> trailers;
+
   MetaItem({
+    this.trailers = const [],
     required this.id,
     required this.type,
     required this.name,
@@ -144,6 +148,12 @@ class MetaItem {
         releaseInfo: j['releaseInfo']?.toString() ?? j['year']?.toString(),
         imdbRating: j['imdbRating']?.toString(),
         genres: ((j['genres'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        trailers: [
+          for (final t in ((j['trailerStreams'] as List?) ?? const []).whereType<Map>())
+            if (t['ytId'] != null) '${t['ytId']}',
+          for (final t in ((j['trailers'] as List?) ?? const []).whereType<Map>())
+            if (t['source'] != null) '${t['source']}',
+        ].toSet().toList(),
         videos: ((j['videos'] as List?) ?? const [])
             .whereType<Map>()
             .map((e) => Episode.fromJson(Map<String, dynamic>.from(e)))

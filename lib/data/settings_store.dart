@@ -47,6 +47,11 @@ class SettingsStore {
   Future<void> setAutoNext(bool v) async =>
       (await SharedPreferences.getInstance()).setBool(_autonext, v);
 
+  Future<bool> heroTrailers() async =>
+      (await SharedPreferences.getInstance()).getBool('pref_hero_trailers') ?? true;
+  Future<void> setHeroTrailers(bool v) async =>
+      (await SharedPreferences.getInstance()).setBool('pref_hero_trailers', v);
+
   static const _audio = 'pref_audio_lang'; // eng / ara / jpn / kor / file
   Future<String> audioLang() async =>
       (await SharedPreferences.getInstance()).getString(_audio) ?? 'eng';

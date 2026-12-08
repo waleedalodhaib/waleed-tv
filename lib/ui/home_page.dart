@@ -17,6 +17,11 @@ import 'rows.dart';
 import 'side_menu.dart';
 import '../api/translate.dart';
 import 'search_page.dart';
+import 'trailer_page.dart';
+import '../api/trailer.dart';
+import '../data/settings_store.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
 
@@ -269,24 +274,71 @@ class _HeroState extends State<_Hero> {
     return KeyEventResult.ignored;
   }
 
+  // Muted background trailer (Netflix-style) while the banner is in use.
+  Player? _tp;
+  VideoController? _tv;
+  bool _trailerOn = false;
+  int _ticks = 0;
+  bool _trailersPref = true;
+
+  bool _heroFocused() {
+    final f = FocusManager.instance.primaryFocus;
+    if (f == null || f.context == null) return false;
+    return f == _playNode || f.context!.findAncestorStateOfType<_HeroState>() == this;
+  }
+
+  Future<void> _startTrailer(MetaItem m) async {
+    final l = await Trailers.instance.forTitle(m, maxHeight: 720);
+    if (!mounted || l == null || !_heroFocused() || widget.items.isEmpty ||
+        widget.items[_i % widget.items.length].id != m.id) {
+      return;
+    }
+    _tp ??= Player();
+    _tv ??= VideoController(_tp!);
+    await _tp!.setVolume(0);
+    await _tp!.open(Media(l.$1));
+    if (!mounted) return;
+    setState(() => _trailerOn = true);
+  }
+
+  void _stopTrailer() {
+    if (_tp != null) _tp!.stop();
+    if (_trailerOn && mounted) setState(() => _trailerOn = false);
+  }
+
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
-      // Only rotate while the banner is in use, so nothing heavy runs while browsing rows.
-      if (!mounted || widget.items.length < 2) return;
-      final f = FocusManager.instance.primaryFocus;
-      if (f != null && f != _playNode && !_playNode.hasFocus && f.context != null &&
-          f.context!.findAncestorStateOfType<_HeroState>() != this) {
+    SettingsStore.instance.heroTrailers().then((v) => _trailersPref = v);
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // Only work while the banner is in use, so nothing heavy runs while browsing rows.
+      if (!mounted || widget.items.isEmpty) return;
+      if (!_heroFocused()) {
+        _ticks = 0;
+        _stopTrailer();
         return;
       }
-      setState(() => _i = (_i + 1) % widget.items.length);
+      _ticks++;
+      final m = widget.items[_i % widget.items.length];
+      if (_ticks == 3 && _trailersPref && !_trailerOn) _startTrailer(m);
+      if (_trailerOn) {
+        if (_tp!.state.completed) {
+          _stopTrailer();
+          _ticks = 9;
+        }
+        return;
+      }
+      if (_ticks >= 12 && widget.items.length > 1) {
+        _ticks = 0;
+        setState(() => _i = (_i + 1) % widget.items.length);
+      }
     });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _tp?.dispose();
     _playNode.dispose();
     _navNode.dispose();
     super.dispose();
@@ -308,6 +360,14 @@ class _HeroState extends State<_Hero> {
                   child: NetImage(m.background, alignment: Alignment.topCenter, cacheWidth: 1280),
                 ),
         ),
+        if (_tv != null)
+          AnimatedOpacity(
+            opacity: _trailerOn ? 1 : 0,
+            duration: const Duration(milliseconds: 800),
+            child: IgnorePointer(
+              child: Video(controller: _tv!, controls: NoVideoControls, fit: BoxFit.cover),
+            ),
+          ),
         // Readability gradients.
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -422,6 +482,15 @@ class _HeroState extends State<_Hero> {
                       icon: Icons.info_outline,
                       label: 'التفاصيل',
                       onTap: () => widget.onDetails(m),
+                    ),
+                    PillButton(
+                      onKey: _heroKey,
+                      icon: Icons.movie_outlined,
+                      label: 'الإعلان',
+                      onTap: () {
+                        _stopTrailer();
+                        TrailerPage.open(context, m);
+                      },
                     ),
                   ]),
                   const SizedBox(height: 18),

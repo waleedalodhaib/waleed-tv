@@ -25,6 +25,7 @@ class _SettingsPageState extends State<SettingsPage> {
   int _quality = 3;
   bool _autoplay = true;
   bool _autoNext = true;
+  bool _heroTrailers = true;
   String _audio = 'eng';
   final _mdbCtrl = TextEditingController();
   final _subdlCtrl = TextEditingController();
@@ -59,6 +60,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final q = await SettingsStore.instance.quality();
       final a = await SettingsStore.instance.autoplay();
       final n = await SettingsStore.instance.autoNext();
+      final ht = await SettingsStore.instance.heroTrailers();
       final au = await SettingsStore.instance.audioLang();
       _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
       _subdlCtrl.text = await SettingsStore.instance.subdlKey() ?? '';
@@ -72,6 +74,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _quality = q;
           _autoplay = a;
           _autoNext = n;
+          _heroTrailers = ht;
           _audio = au;
         });
       }
@@ -273,6 +276,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: (v) {
                       setState(() => _autoplay = v);
                       SettingsStore.instance.setAutoplay(v);
+                    },
+                  ),
+                  _Toggle(
+                    title: 'إعلان متحرك في الواجهة',
+                    subtitle: 'يشتغل بدون صوت لما تقف على البانر',
+                    value: _heroTrailers,
+                    onChanged: (v) {
+                      setState(() => _heroTrailers = v);
+                      SettingsStore.instance.setHeroTrailers(v);
                     },
                   ),
                   _Toggle(

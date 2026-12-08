@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../api/models.dart';
 import '../api/stremio.dart';
+import '../api/tmdb.dart';
 import 'browse_page.dart';
 import 'rows.dart';
 import 'widgets.dart';
@@ -53,13 +54,61 @@ class _SideMenu extends StatefulWidget {
 }
 
 class _SideMenuState extends State<_SideMenu> {
-  late final Future<(List<(Addon, CatalogDef)>, List<(Addon, CatalogDef)>)> _data = () async {
+  late final Future<(List<(Addon, CatalogDef)>, List<(Addon, CatalogDef)>, bool)> _data = () async {
     final results = await Future.wait([
       Stremio.instance.animeCatalogs(),
       Stremio.instance.homeCatalogs(),
     ]);
-    return (results[0], results[1]);
+    return (results[0], results[1], await Tmdb.instance.hasKey());
   }();
+
+  // Movies + series of one TMDB discover query, mixed by popularity.
+  static Future<List<MetaItem>> _both(Map<String, String> q, {Map<String, String>? tvQ}) async {
+    final r = await Future.wait([
+      Tmdb.instance.list('movie', '/discover/movie', q),
+      Tmdb.instance.list('tv', '/discover/tv', tvQ ?? q),
+    ]);
+    final out = <MetaItem>[];
+    for (var i = 0; i < 40; i++) {
+      if (i < r[1].length) out.add(r[1][i]);
+      if (i < r[0].length) out.add(r[0][i]);
+    }
+    return out;
+  }
+
+  // Streaming platform: try Saudi availability first, then the US catalog.
+  static Future<List<MetaItem>> _platform(String ids) async {
+    for (final region in const ['SA', 'US']) {
+      final l = await _both({
+        'with_watch_providers': ids,
+        'watch_region': region,
+        'sort_by': 'popularity.desc',
+      });
+      if (l.isNotEmpty) return l;
+    }
+    return const [];
+  }
+
+  static final _platforms = <(String, String, IconData)>[
+    ('Netflix', '8', Icons.movie_filter_rounded),
+    ('Prime Video', '9|119', Icons.local_shipping_rounded),
+    ('Disney+', '337', Icons.castle_rounded),
+    ('Apple TV+', '350|2', Icons.phone_iphone_rounded),
+    ('HBO Max', '1899|384', Icons.theaters_rounded),
+    ('شاهد VIP', '1715', Icons.live_tv_rounded),
+    ('OSN+', '629', Icons.tv_rounded),
+    ('Crunchyroll', '283', Icons.auto_awesome_rounded),
+  ];
+
+  static final _languages = <(String, String, String)>[
+    ('عربي', 'ar', 'العربية'),
+    ('كوري', 'ko', 'الكورية'),
+    ('تركي', 'tr', 'التركية'),
+    ('ياباني', 'ja', 'اليابانية'),
+    ('هندي', 'hi', 'الهندية'),
+    ('إسباني', 'es', 'الإسبانية'),
+    ('صيني', 'zh', 'الصينية'),
+  ];
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft) {
@@ -95,7 +144,7 @@ class _SideMenuState extends State<_SideMenu> {
               if (!snap.hasData) {
                 return const Center(child: CircularProgressIndicator(color: kAccent));
               }
-              final (anime, home) = snap.data!;
+              final (anime, home, tmdb) = snap.data!;
               final movieTop = home.where((r) => r.$2.type == 'movie').firstOrNull;
               final seriesTop = home.where((r) => r.$2.type == 'series').firstOrNull;
               var first = true;
@@ -112,7 +161,104 @@ class _SideMenuState extends State<_SideMenu> {
                   Text('القوائم', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
                 ]),
                 const SizedBox(height: 22),
-                if (anime.isNotEmpty) ...[
+                if (tmdb) ...[
+                  const _SectionTitle('مختارات'),
+                  _Tile(
+                    autofocus: takeFirst(),
+                    icon: Icons.trending_up_rounded,
+                    label: 'الرائج هذا الأسبوع',
+                    onTap: () => _go(CollectionPage(
+                      title: 'الرائج هذا الأسبوع',
+                      type: 'movie',
+                      load: () async {
+                        final r = await Future.wait([
+                          Tmdb.instance.list('movie', '/trending/movie/week'),
+                          Tmdb.instance.list('tv', '/trending/tv/week'),
+                        ]);
+                        return [for (var i = 0; i < 40; i++) ...[
+                          if (i < r[0].length) r[0][i],
+                          if (i < r[1].length) r[1][i],
+                        ]];
+                      },
+                    )),
+                  ),
+                  _Tile(
+                    icon: Icons.local_movies_rounded,
+                    label: 'في السينما الآن',
+                    onTap: () => _go(CollectionPage(
+                      title: 'في السينما الآن',
+                      type: 'movie',
+                      load: () => Tmdb.instance.list('movie', '/movie/now_playing', {'region': 'SA'}),
+                    )),
+                  ),
+                  _Tile(
+                    icon: Icons.event_rounded,
+                    label: 'قادم قريبًا',
+                    onTap: () => _go(CollectionPage(
+                      title: 'قادم قريبًا',
+                      type: 'movie',
+                      load: () => Tmdb.instance.list('movie', '/movie/upcoming'),
+                    )),
+                  ),
+                  _Tile(
+                    icon: Icons.workspace_premium_rounded,
+                    label: 'الأعلى تقييمًا على الإطلاق',
+                    onTap: () => _go(CollectionPage(
+                      title: 'الأعلى تقييمًا',
+                      type: 'movie',
+                      load: () => _both({'sort_by': 'vote_average.desc', 'vote_count.gte': '5000'},
+                          tvQ: {'sort_by': 'vote_average.desc', 'vote_count.gte': '2000'}),
+                    )),
+                  ),
+                  _Tile(
+                    icon: Icons.child_care_rounded,
+                    label: 'للأطفال والعائلة',
+                    onTap: () => _go(CollectionPage(
+                      title: 'للأطفال والعائلة',
+                      type: 'movie',
+                      load: () => _both({
+                        'with_genres': '10751',
+                        'certification_country': 'US',
+                        'certification.lte': 'PG',
+                        'sort_by': 'popularity.desc',
+                      }, tvQ: {'with_genres': '10762', 'sort_by': 'popularity.desc'}),
+                    )),
+                  ),
+                  const SizedBox(height: 18),
+                  const _SectionTitle('المنصات'),
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    for (final (name, ids, icon) in _platforms)
+                      _Pill(
+                        label: name,
+                        icon: icon,
+                        onTap: () => _go(CollectionPage(
+                          title: name,
+                          type: 'movie',
+                          load: () => _platform(ids),
+                        )),
+                      ),
+                  ]),
+                  const SizedBox(height: 18),
+                  const _SectionTitle('حسب اللغة'),
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    for (final (name, code, word) in _languages)
+                      _Pill(
+                        label: name,
+                        onTap: () => _go(CollectionPage(
+                          title: 'أعمال باللغة $word',
+                          type: 'movie',
+                          load: () => _both({
+                            'with_original_language': code,
+                            'sort_by': 'popularity.desc',
+                            'vote_count.gte': '30',
+                            if (code == 'ja') 'without_genres': '16',
+                          }),
+                        )),
+                      ),
+                  ]),
+                  const SizedBox(height: 18),
+                ],
+                if (anime.isNotEmpty || tmdb) ...[
                   const _SectionTitle('أنمي'),
                   for (final r in anime)
                     _Tile(
@@ -125,6 +271,35 @@ class _SideMenuState extends State<_SideMenu> {
                         load: () => Stremio.instance.catalog(r.$1, r.$2),
                       )),
                     ),
+                  if (tmdb) ...[
+                    _Tile(
+                      autofocus: takeFirst(),
+                      icon: Icons.whatshot_rounded,
+                      label: 'أشهر مسلسلات الأنمي',
+                      onTap: () => _go(CollectionPage(
+                        title: 'أشهر مسلسلات الأنمي',
+                        type: 'series',
+                        load: () => Tmdb.instance.list('tv', '/discover/tv', {
+                          'with_genres': '16',
+                          'with_original_language': 'ja',
+                          'sort_by': 'popularity.desc',
+                        }),
+                      )),
+                    ),
+                    _Tile(
+                      icon: Icons.movie_creation_rounded,
+                      label: 'أفلام أنمي',
+                      onTap: () => _go(CollectionPage(
+                        title: 'أفلام أنمي',
+                        type: 'movie',
+                        load: () => Tmdb.instance.list('movie', '/discover/movie', {
+                          'with_genres': '16',
+                          'with_original_language': 'ja',
+                          'sort_by': 'popularity.desc',
+                        }),
+                      )),
+                    ),
+                  ],
                 ],
                 for (final (label, top) in [('أفلام', movieTop), ('مسلسلات', seriesTop)])
                   if (top != null) ...[
@@ -206,7 +381,8 @@ class _Pill extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final bool autofocus;
-  const _Pill({required this.label, required this.onTap, this.autofocus = false});
+  final IconData? icon;
+  const _Pill({required this.label, required this.onTap, this.autofocus = false, this.icon});
 
   @override
   Widget build(BuildContext context) => TvFocusable(
@@ -217,7 +393,10 @@ class _Pill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           color: Colors.white.withValues(alpha: 0.08),
-          child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 18, color: kAccent), const SizedBox(width: 6)],
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ]),
         ),
       );
 }
