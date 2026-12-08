@@ -24,6 +24,8 @@ class RatingsService {
   int _running = 0;
   final _waiting = <void Function()>[];
 
+  void reset() => _cache.clear();
+
   Future<Ratings?> get(String imdbId) {
     if (!imdbId.startsWith('tt')) return Future.value(null);
     return _cache.putIfAbsent(imdbId, () => _cachedOrFetch(imdbId));
@@ -71,24 +73,33 @@ class RatingsService {
   }
 
   Future<Ratings?> _fetch(String id, String key) async {
-    try {
-      final r = await http
-          .get(Uri.parse('https://mdblist.com/api/?apikey=${Uri.encodeComponent(key)}&i=$id'))
-          .timeout(const Duration(seconds: 12));
-      if (r.statusCode != 200) return null;
-      final j = jsonDecode(utf8.decode(r.bodyBytes));
-      if (j is! Map) return null;
-      String? imdb;
-      int? rt;
-      for (final x in (j['ratings'] as List? ?? const []).whereType<Map>()) {
-        final src = '${x['source']}'.toLowerCase();
-        final v = x['value'];
-        if (src == 'imdb' && v != null) imdb = '$v';
-        if (src == 'tomatoes' && v is num && v > 0) rt = v.round();
-      }
-      return Ratings(imdb: imdb, tomatoes: rt);
-    } catch (_) {
-      return null;
+    final urls = [
+      'https://api.mdblist.com/imdb/$id?apikey=${Uri.encodeComponent(key)}',
+      'https://mdblist.com/api/?apikey=${Uri.encodeComponent(key)}&i=$id',
+    ];
+    for (final u in urls) {
+      try {
+        final r = await http.get(Uri.parse(u)).timeout(const Duration(seconds: 12));
+        if (r.statusCode != 200) continue;
+        final j = jsonDecode(utf8.decode(r.bodyBytes));
+        final parsed = parse(j);
+        if (parsed != null) return parsed;
+      } catch (_) {}
     }
+    return null;
+  }
+
+  static Ratings? parse(dynamic j) {
+    if (j is! Map) return null;
+    String? imdb;
+    int? rt;
+    for (final x in (j['ratings'] as List? ?? const []).whereType<Map>()) {
+      final src = '${x['source']}'.toLowerCase();
+      final v = x['value'];
+      if (src == 'imdb' && v != null) imdb = '$v';
+      if ((src == 'tomatoes' || src == 'rottentomatoes') && v is num && v > 0) rt = v.round();
+    }
+    if (imdb == null && rt == null) return null;
+    return Ratings(imdb: imdb, tomatoes: rt);
   }
 }

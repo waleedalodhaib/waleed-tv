@@ -148,3 +148,11 @@ if contents.exists():
             src = icons / "icon_1024.png"
         shutil.copy(src, appicon / name)
 print("icons installed")
+
+# Faster rendering on low-power TV GPUs: use the Skia renderer where Flutter still allows it.
+m = manifest.read_text()
+if "EnableImpeller" not in m:
+    m = m.replace("    </application>",
+        '        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />\n    </application>', 1)
+    manifest.write_text(m)
+print("renderer flag set")

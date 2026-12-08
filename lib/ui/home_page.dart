@@ -257,8 +257,14 @@ class _HeroState extends State<_Hero> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 9), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      // Only rotate while the banner is in use, so nothing heavy runs while browsing rows.
       if (!mounted || widget.items.length < 2) return;
+      final f = FocusManager.instance.primaryFocus;
+      if (f != null && f != _playNode && !_playNode.hasFocus && f.context != null &&
+          f.context!.findAncestorStateOfType<_HeroState>() != this) {
+        return;
+      }
       setState(() => _i = (_i + 1) % widget.items.length);
     });
   }
@@ -279,7 +285,7 @@ class _HeroState extends State<_Hero> {
       height: h,
       child: Stack(fit: StackFit.expand, children: [
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 900),
+          duration: const Duration(milliseconds: 400),
           child: m == null
               ? const SizedBox.expand()
               : SizedBox.expand(

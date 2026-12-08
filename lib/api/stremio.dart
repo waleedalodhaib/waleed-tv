@@ -14,6 +14,7 @@ class Stremio {
 
   final _client = http.Client();
   List<Addon>? _addons;
+  final _catalogCache = <String, Future<Map<String, dynamic>?>>{};
 
   Future<Map<String, dynamic>?> _get(String url, {Duration timeout = const Duration(seconds: 15)}) async {
     try {
@@ -60,7 +61,8 @@ class Stremio {
         : genre != null
             ? '/genre=${_enc(genre)}'
             : '';
-    final j = await _get('${a.base}/catalog/${c.type}/${_enc(c.id)}$extra.json');
+    final url = '${a.base}/catalog/${c.type}/${_enc(c.id)}$extra.json';
+    final j = await _catalogCache.putIfAbsent(url, () => _get(url));
     final metas = (j?['metas'] as List?) ?? const [];
     return metas
         .whereType<Map>()

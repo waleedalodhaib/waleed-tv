@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/torbox.dart';
+import '../api/key_check.dart';
+import '../api/translate.dart';
+import '../api/ratings.dart';
 import '../data/settings_store.dart';
 import '../data/updater.dart';
 import 'tv_pointer.dart';
@@ -29,6 +32,24 @@ class _SettingsPageState extends State<SettingsPage> {
   final _geminiCtrl = TextEditingController();
   final _syncCtrl = TextEditingController();
   bool _arabic = true;
+  Map<String, String>? _checks;
+  bool _checking = false;
+
+  Future<void> _checkKeys() async {
+    setState(() {
+      _checking = true;
+      _checks = null;
+    });
+    Translate.instance.reset();
+    RatingsService.instance.reset();
+    final r = await Future.wait(
+        [KeyCheck.tmdb(), KeyCheck.gemini(), KeyCheck.mdblist(), KeyCheck.subdl()]);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _checks = {'TMDB': r[0], 'Gemini': r[1], 'MDBList': r[2], 'SubDL': r[3]};
+    });
+  }
   int? _progress;
 
   @override
@@ -252,6 +273,25 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           const Divider(height: 56),
+          const Text('المفاتيح', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Wrap(children: [_Btn('اختبر كل المفاتيح', Icons.fact_check, _checkKeys)]),
+          if (_checking)
+            const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator(color: kAccent)),
+          if (_checks != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final e in _checks!.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('${e.key}: ${e.value}',
+                        style: TextStyle(
+                            color: e.value.contains('✓') ? Colors.greenAccent : Colors.orangeAccent)),
+                  ),
+              ]),
+            ),
+          const Divider(height: 56),
           const Text('الترجمة واللغة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -273,13 +313,21 @@ class _SettingsPageState extends State<SettingsPage> {
           _KeyField(
             controller: _tmdbCtrl,
             hint: 'مفتاح TMDB',
-            onSave: (v) => SettingsStore.instance.setTmdbKey(v),
+            onSave: (v) async {
+              await SettingsStore.instance.setTmdbKey(v);
+              Translate.instance.reset();
+              RatingsService.instance.reset();
+            },
           ),
           const SizedBox(height: 14),
           _KeyField(
             controller: _geminiCtrl,
             hint: 'مفتاح Gemini',
-            onSave: (v) => SettingsStore.instance.setGeminiKey(v),
+            onSave: (v) async {
+              await SettingsStore.instance.setGeminiKey(v);
+              Translate.instance.reset();
+              RatingsService.instance.reset();
+            },
           ),
           const SizedBox(height: 20),
           const Text(
@@ -316,7 +364,11 @@ class _SettingsPageState extends State<SettingsPage> {
           _KeyField(
             controller: _mdbCtrl,
             hint: 'مفتاح MDBList',
-            onSave: (v) => SettingsStore.instance.setMdblistKey(v),
+            onSave: (v) async {
+              await SettingsStore.instance.setMdblistKey(v);
+              Translate.instance.reset();
+              RatingsService.instance.reset();
+            },
           ),
           const Divider(height: 56),
           const Text('المؤشر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -334,6 +386,11 @@ class _SettingsPageState extends State<SettingsPage> {
               activeColor: kAccent,
               onChanged: (v) => TvPointer.instance.setEnabled(v),
             ),
+          ),
+          const Divider(height: 56),
+          const Text(
+            'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+            style: TextStyle(color: Colors.white38, fontSize: 12),
           ),
         ],
       ),

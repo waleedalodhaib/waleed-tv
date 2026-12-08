@@ -18,6 +18,9 @@ class Translate {
   final _mem = <String, Future<String>>{};
   Map<String, String>? _disk;
 
+  /// Forget remembered answers (after a key is added/changed).
+  void reset() => _mem.clear();
+
   static bool _isArabic(String t) => RegExp(r'[؀-ۿ]').hasMatch(t);
 
   Future<String> describe({
@@ -110,7 +113,12 @@ class Translate {
     final prompt = 'ترجم وصف الفيلم أو المسلسل التالي إلى العربية الفصحى بأسلوب طبيعي وسلس، '
         'كأنه مكتوب بالعربية من الأساس. انقل المعنى لا الكلمات، وتجنّب الترجمة الحرفية، '
         'واترك أسماء الأشخاص والأماكن كما تُنطق بالعربية. اكتب الترجمة فقط بدون أي مقدمة.\n\n$english';
-    for (final model in const ['gemini-flash-latest', 'gemini-2.5-flash']) {
+    for (final model in const [
+      'gemini-flash-latest',
+      'gemini-2.5-flash',
+      'gemini-2.0-flash',
+      'gemini-flash-lite-latest',
+    ]) {
       try {
         final r = await http
             .post(

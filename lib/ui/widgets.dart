@@ -32,14 +32,6 @@ class AmbientBackground extends StatelessWidget {
           ),
         ),
       ),
-      RepaintBoundary(
-        child: ValueListenableBuilder<String?>(
-          valueListenable: ambientBackdrop,
-          builder: (_, url, __) => url == null
-              ? const SizedBox.expand()
-              : Opacity(opacity: 0.18, child: NetImage(url, cacheWidth: 640)),
-        ),
-      ),
       const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -136,9 +128,8 @@ class _TvFocusableState extends State<TvFocusable> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedScale(
-      scale: _focused ? widget.focusScale : 1,
-      duration: const Duration(milliseconds: 120),
+    // No scaling/shadows: just a bright ring. Cheapest possible focus effect.
+    return RepaintBoundary(
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: widget.radius,
@@ -319,7 +310,6 @@ class PosterCard extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             onFocus: (f) {
-              if (f && backdrop != null) ambientBackdrop.value = backdrop;
             },
             child: AspectRatio(
               aspectRatio: 2 / 3,
@@ -407,7 +397,6 @@ class LandscapeCard extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         onFocus: (f) {
-          if (f && image != null) ambientBackdrop.value = image;
         },
         child: AspectRatio(
           aspectRatio: 16 / 9,
