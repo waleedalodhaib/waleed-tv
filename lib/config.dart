@@ -7,8 +7,8 @@ class AppConfig {
   static const String kitsu = 'https://anime-kitsu.strem.fun/manifest.json';
 
   /// Cross-device sync (Supabase project). Empty = sync turned off.
-  static const String supabaseUrl = '';
-  static const String supabaseKey = '';
+  static const String supabaseUrl = 'https://juffthhppswyxiyeafha.supabase.co';
+  static const String supabaseKey = 'sb_publishable_tMKenBx6zOY2dnmB7XUYpA_1Ko2W9n_';
 
   static List<String> get addonUrls => const [cinemeta, kitsu];
 }
