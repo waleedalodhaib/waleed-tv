@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
+import '../api/anilist.dart';
 import 'package:flutter/services.dart';
 
 import '../api/ratings.dart';
@@ -299,6 +301,28 @@ class ImdbBadge extends StatelessWidget {
       );
 }
 
+class AniListBadge extends StatelessWidget {
+  final String rating;
+  final double scale;
+  const AniListBadge(this.rating, {super.key, this.scale = 1});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.symmetric(horizontal: 5 * scale, vertical: 2 * scale),
+        decoration: BoxDecoration(
+          color: const Color(0xFF02A9FF),
+          borderRadius: BorderRadius.circular(4 * scale),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('AL',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 9.5 * scale)),
+          SizedBox(width: 3 * scale),
+          Text(rating,
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11 * scale)),
+        ]),
+      );
+}
+
 class TomatoBadge extends StatelessWidget {
   final int percent;
   final double scale;
@@ -330,7 +354,8 @@ class RatingRow extends StatelessWidget {
   final String id;
   final String? imdb;
   final double scale;
-  const RatingRow({super.key, required this.id, this.imdb, this.scale = 1});
+  final bool anime;
+  const RatingRow({super.key, required this.id, this.imdb, this.scale = 1, this.anime = false});
 
   @override
   Widget build(BuildContext context) {
@@ -342,6 +367,11 @@ class RatingRow extends StatelessWidget {
         return Wrap(spacing: 4 * scale, runSpacing: 4 * scale, children: [
           if (i != null && i.isNotEmpty) ImdbBadge(i, scale: scale),
           if (r?.tomatoes != null) TomatoBadge(r!.tomatoes!, scale: scale),
+          if (anime || id.startsWith('kitsu:'))
+            FutureBuilder<String?>(
+              future: AniListScore.instance.get(id),
+              builder: (_, a) => a.data == null ? const SizedBox() : AniListBadge(a.data!, scale: scale),
+            ),
         ]);
       },
     );
@@ -575,23 +605,39 @@ class PillButton extends StatelessWidget {
         autofocus: autofocus,
         focusNode: focusNode,
         onKey: onKey,
-        radius: const BorderRadius.all(Radius.circular(30)),
-        focusScale: 1.06,
+        radius: const BorderRadius.all(Radius.circular(14)),
+        focusScale: 1.05,
         onTap: onTap,
-        child: Container(
-          color: primary ? kAccent : Colors.white.withValues(alpha: 0.14),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: primary ? Colors.black : Colors.white),
-            const SizedBox(width: 8),
-            Text(label,
-                style: TextStyle(
-                    color: primary ? Colors.black : Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16)),
-          ]),
-        ),
+        child: GlassButtonBody(icon: icon, label: label, primary: primary),
       );
+}
+
+/// The app's button look: light glass (like the side menu); the main action
+/// is soft white. No big solid colour blocks.
+class GlassButtonBody extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool primary;
+  final bool small;
+  const GlassButtonBody({super.key, required this.icon, required this.label, this.primary = false, this.small = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = primary ? const Color(0xFF0B0F18) : Colors.white;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: small ? 14 : 18, vertical: small ? 8 : 10),
+      decoration: BoxDecoration(
+        color: primary ? Colors.white.withValues(alpha: 0.92) : Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: primary ? 0 : 0.16)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: fg, size: small ? 19 : 22),
+        SizedBox(width: small ? 6 : 8),
+        Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: small ? 14 : 15)),
+      ]),
+    );
+  }
 }
 
 /// A text box that does NOT pop up the keyboard when the remote just passes
@@ -602,6 +648,7 @@ class TvTextField extends StatefulWidget {
   final bool obscure;
   final IconData icon;
   final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
   final bool autofocus;
 
   const TvTextField({
@@ -611,6 +658,7 @@ class TvTextField extends StatefulWidget {
     this.obscure = false,
     this.icon = Icons.edit,
     this.onSubmitted,
+    this.onChanged,
     this.autofocus = false,
   });
 
@@ -618,64 +666,84 @@ class TvTextField extends StatefulWidget {
   State<TvTextField> createState() => _TvTextFieldState();
 }
 
+/// Types right in the field (no extra box). Passing over it with the remote
+/// does NOT open the keyboard; pressing OK (or tapping) starts typing.
 class _TvTextFieldState extends State<TvTextField> {
-  Future<void> _edit() async {
-    final temp = TextEditingController(text: widget.controller.text);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kSurface,
-        content: SizedBox(
-          width: 560,
-          child: TextField(
-            controller: temp,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(hintText: widget.hint, border: const OutlineInputBorder()),
-            onSubmitted: (v) => Navigator.pop(ctx, v),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('تم')),
-        ],
-      ),
-    );
-    if (result == null) return;
-    widget.controller.text = result.trim();
-    setState(() {});
-    widget.onSubmitted?.call(result.trim());
+  final _input = FocusNode(canRequestFocus: false, skipTraversal: true);
+  bool _editing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _input.addListener(() {
+      if (!_input.hasFocus && _editing) _stop();
+    });
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    setState(() => _editing = true);
+    _input.canRequestFocus = true;
+    _input.requestFocus();
+    SystemChannels.textInput.invokeMethod('TextInput.show');
+  }
+
+  void _stop() {
+    if (!mounted) return;
+    _input.canRequestFocus = false;
+    setState(() => _editing = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = widget.controller.text;
-    final shown = t.isEmpty
-        ? widget.hint
-        : widget.obscure
-            ? '•' * (t.length.clamp(6, 24))
-            : t;
     return TvFocusable(
       autofocus: widget.autofocus,
       focusScale: 1.02,
-      radius: const BorderRadius.all(Radius.circular(10)),
-      onTap: _edit,
+      radius: const BorderRadius.all(Radius.circular(14)),
+      onTap: _start,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.06),
-          border: Border.all(color: Colors.white24),
-          borderRadius: BorderRadius.circular(10),
+          color: Colors.white.withValues(alpha: _editing ? 0.12 : 0.06),
+          border: Border.all(color: _editing ? kAccent : Colors.white12, width: _editing ? 1.5 : 1),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(children: [
-          Icon(widget.icon, color: Colors.white54, size: 20),
-          const SizedBox(width: 10),
+          Icon(widget.icon, color: _editing ? kAccent : Colors.white54),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(shown,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: t.isEmpty ? Colors.white38 : Colors.white, fontSize: 16)),
+            child: IgnorePointer(
+              ignoring: !_editing,
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _input,
+                readOnly: !_editing,
+                showCursor: _editing,
+                obscureText: widget.obscure && !_editing,
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(fontSize: 16),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  hintText: widget.hint,
+                  hintStyle: const TextStyle(color: Colors.white38),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                onChanged: widget.onChanged,
+                onSubmitted: (v) {
+                  _stop();
+                  widget.onSubmitted?.call(v.trim());
+                },
+                onTapOutside: (_) {
+                  if (_editing) _input.unfocus();
+                },
+              ),
+            ),
           ),
         ]),
       ),

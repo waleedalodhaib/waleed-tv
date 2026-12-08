@@ -702,11 +702,11 @@ class _Pills<T> extends StatelessWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 140),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              color: o.$1 == value ? kAccent : Colors.white.withValues(alpha: 0.07),
+              color: o.$1 == value ? Colors.white.withValues(alpha: 0.92) : Colors.white.withValues(alpha: 0.07),
               child: Text(o.$2,
                   style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: o.$1 == value ? const Color(0xFF04121F) : Colors.white)),
+                      color: o.$1 == value ? const Color(0xFF0B0F18) : Colors.white)),
             ),
           ),
       ]);
@@ -757,17 +757,9 @@ class _Btn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TvFocusable(
-        radius: const BorderRadius.all(Radius.circular(24)),
+        radius: const BorderRadius.all(Radius.circular(14)),
         focusScale: 1.05,
         onTap: onTap,
-        child: Container(
-          color: kAccent,
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: Colors.black),
-            const SizedBox(width: 6),
-            Text(label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-          ]),
-        ),
+        child: GlassButtonBody(icon: icon, label: label, small: true),
       );
 }

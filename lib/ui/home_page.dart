@@ -74,9 +74,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _firstRunChecks() async {
+    // Home always opens first; without a TorBox key, a gentle hint instead.
     if (!await TorBox.instance.hasKey()) {
       if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage()));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: const Text('عشان تطلع الروابط: أضف مفتاح TorBox أو اربط المزامنة'),
+        action: SnackBarAction(
+          label: 'الإعدادات',
+          onPressed: () =>
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+        ),
+      ));
       return;
     }
     final n = await Updater.newerBuild();
@@ -339,7 +348,32 @@ class _HeroState extends State<_Hero> {
       _navNode.requestFocus();
       return KeyEventResult.handled;
     }
+    if (e is KeyDownEvent &&
+        (e.logicalKey == LogicalKeyboardKey.arrowLeft || e.logicalKey == LogicalKeyboardKey.arrowRight)) {
+      final left = e.logicalKey == LogicalKeyboardKey.arrowLeft;
+      final f = FocusManager.instance.primaryFocus;
+      if (f != null && f.focusInDirection(left ? TraversalDirection.left : TraversalDirection.right)) {
+        return KeyEventResult.handled;
+      }
+      // Past the last button: flip the banner (← next, → previous).
+      if (left) {
+        _flip(1);
+        return KeyEventResult.handled;
+      }
+      if (_i > 0) {
+        _flip(-1);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored; // → on the first item opens the side menu
+    }
     return KeyEventResult.ignored;
+  }
+
+  void _flip(int d) {
+    if (widget.items.length < 2) return;
+    _stopTrailer();
+    _ticks = 0;
+    setState(() => _i = (_i + d + widget.items.length) % widget.items.length);
   }
 
   // Muted background trailer (Netflix-style) while the banner is in use.
@@ -416,7 +450,14 @@ class _HeroState extends State<_Hero> {
   Widget build(BuildContext context) {
     final h = (MediaQuery.of(context).size.height * 0.72).clamp(380.0, 720.0);
     final m = widget.items.isEmpty ? null : widget.items[_i % widget.items.length];
-    return SizedBox(
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v.abs() < 250) return;
+        _flip(v > 0 ? 1 : -1); // RTL: swipe right shows the next one
+      },
+      child: SizedBox(
       height: h,
       child: Stack(fit: StackFit.expand, children: [
         AnimatedSwitcher(
@@ -466,6 +507,18 @@ class _HeroState extends State<_Hero> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(40, 18, 40, 0),
               child: Row(children: [
+                TvFocusable(
+                  onKey: _navKey,
+                  radius: const BorderRadius.all(Radius.circular(30)),
+                  focusScale: 1.1,
+                  onTap: () => showSideMenu(context),
+                  child: Container(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    padding: const EdgeInsets.all(9),
+                    child: const Icon(Icons.menu_rounded, size: 26),
+                  ),
+                ),
+                const SizedBox(width: 16),
                 const Text('Waleed',
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
                 const Text(' TV',
@@ -476,34 +529,11 @@ class _HeroState extends State<_Hero> {
                     focusNode: _navNode, onKey: _navKey),
                 _NavText('مسلسلات', () => widget.onPage(const BrowsePage(type: 'series')),
                     onKey: _navKey),
+                _NavText('عربي', () => widget.onPage(const LanguagePage.arabic()), onKey: _navKey),
+                _NavText('تركي', () => widget.onPage(const LanguagePage.turkish()), onKey: _navKey),
                 _NavText('قائمتي', () => widget.onPage(const MyListPage()), onKey: _navKey),
-                _NavText('القوائم', () => showSideMenu(context), onKey: _navKey),
                 const Spacer(),
-                ValueListenableBuilder<Profile>(
-                  valueListenable: Profiles.instance.current,
-                  builder: (_, p, __) => TvFocusable(
-                    onKey: _navKey,
-                    radius: const BorderRadius.all(Radius.circular(30)),
-                    focusScale: 1.1,
-                    onTap: () => ProfilesPage.open(context),
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      color: Color(p.color),
-                      alignment: Alignment.center,
-                      child: Text(p.name.characters.first,
-                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
                 _IconPill(icon: Icons.search, label: 'بحث', onTap: widget.onSearch, onKey: _navKey),
-                const SizedBox(width: 12),
-                _IconPill(
-                    icon: Icons.settings_outlined,
-                    label: 'الإعدادات',
-                    onTap: widget.onSettings,
-                    onKey: _navKey),
               ]),
             ),
           ),
@@ -534,7 +564,7 @@ class _HeroState extends State<_Hero> {
                   Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Directionality(
                       textDirection: TextDirection.ltr,
-                      child: RatingRow(id: m.id, imdb: m.imdbRating, scale: 1.25),
+                      child: RatingRow(id: m.id, imdb: m.imdbRating, scale: 1.25, anime: m.genres.contains('Animation')),
                     ),
                     if (m.releaseInfo != null)
                       Text(m.releaseInfo!, style: const TextStyle(color: Colors.white70, fontSize: 15)),
@@ -598,6 +628,7 @@ class _HeroState extends State<_Hero> {
             ),
           ),
       ]),
+      ),
     );
   }
 }

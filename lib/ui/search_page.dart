@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
@@ -14,6 +16,18 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _ctrl = TextEditingController();
   Future<List<MetaItem>>? _results;
+  Timer? _debounce;
+
+  void _typing(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), _run);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
 
   void _run() {
     final q = _ctrl.text.trim();
@@ -34,7 +48,8 @@ class _SearchPageState extends State<SearchPage> {
               controller: _ctrl,
               autofocus: true,
               icon: Icons.search,
-              hint: 'اضغط هنا واكتب اسم فيلم أو مسلسل',
+              hint: 'اكتب اسم فيلم أو مسلسل أو أنمي',
+              onChanged: _typing,
               onSubmitted: (_) => _run(),
             ),
           ),

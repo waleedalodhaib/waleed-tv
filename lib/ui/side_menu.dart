@@ -130,6 +130,8 @@ class _RailState extends State<_Rail> {
       (Icons.tv_rounded, 'مسلسلات', () => const BrowsePage(type: 'series')),
       (Icons.movie_rounded, 'أفلام', () => const BrowsePage(type: 'movie')),
       (Icons.auto_awesome_rounded, 'أنمي', () => const AnimePage()),
+      (Icons.language_rounded, 'عربي', () => const LanguagePage.arabic()),
+      (Icons.flag_rounded, 'تركي', () => const LanguagePage.turkish()),
       (Icons.local_fire_department_rounded, 'جديد ورائج', () => const NewHotPage()),
       (Icons.bookmark_rounded, 'قائمتي', () => const MyListPage()),
       (Icons.live_tv_rounded, 'قنوات مباشرة', () => const LivePage()),
@@ -664,4 +666,47 @@ class _CategoryTile extends StatelessWidget {
           ]),
         ),
       );
+}
+
+// ===================================================================
+// Arabic / Turkish content pages
+// ===================================================================
+
+class LanguagePage extends StatelessWidget {
+  final String code;
+  final String title;
+  const LanguagePage({super.key, required this.code, required this.title});
+  const LanguagePage.arabic({super.key})
+      : code = 'ar',
+        title = 'عربي';
+  const LanguagePage.turkish({super.key})
+      : code = 'tr',
+        title = 'تركي';
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    Future<List<MetaItem>> tv(Map<String, String> q) =>
+        Tmdb.instance.list('tv', '/discover/tv', {'with_original_language': code, ...q});
+    Future<List<MetaItem>> mv(Map<String, String> q) =>
+        Tmdb.instance.list('movie', '/discover/movie', {'with_original_language': code, ...q});
+    return _RowsPage(title: title, rows: [
+      ('مسلسلات رائجة', 'series', () => tv({'sort_by': 'popularity.desc'})),
+      ('أفلام رائجة', 'movie', () => mv({'sort_by': 'popularity.desc'})),
+      (
+        'مسلسلات جديدة',
+        'series',
+        () => tv({'sort_by': 'first_air_date.desc', 'first_air_date.lte': today, 'vote_count.gte': '3'})
+      ),
+      (
+        'أفلام جديدة',
+        'movie',
+        () => mv({'sort_by': 'primary_release_date.desc', 'primary_release_date.lte': today, 'vote_count.gte': '3'})
+      ),
+      ('الأعلى تقييمًا · مسلسلات', 'series', () => tv({'sort_by': 'vote_average.desc', 'vote_count.gte': '80'})),
+      ('الأعلى تقييمًا · أفلام', 'movie', () => mv({'sort_by': 'vote_average.desc', 'vote_count.gte': '80'})),
+      ('كوميدي', 'series', () => tv({'with_genres': '35', 'sort_by': 'popularity.desc'})),
+      ('دراما', 'series', () => tv({'with_genres': '18', 'sort_by': 'popularity.desc'})),
+    ]);
+  }
 }

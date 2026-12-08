@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -21,6 +22,58 @@ Future<void> main() async {
   Trakt.instance.loadUser();
   HardwareKeyboard.instance.addHandler(OkGuard.handle);
   runApp(const WaleedTvApp());
+}
+
+final _nav = GlobalKey<NavigatorState>();
+
+/// Swipe in from the left or right edge of the screen to go back
+/// (instead of pressing ✕ or the back arrow).
+class _EdgeSwipeBack extends StatefulWidget {
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+  const _EdgeSwipeBack({required this.navigator, required this.child});
+  @override
+  State<_EdgeSwipeBack> createState() => _EdgeSwipeBackState();
+}
+
+class _EdgeSwipeBackState extends State<_EdgeSwipeBack> {
+  Offset? _start;
+  int? _pointer;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final vp = MediaQuery.viewPaddingOf(context);
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) {
+        if (e.kind != PointerDeviceKind.touch || _pointer != null) return;
+        final x = e.position.dx;
+        if (x < 32 + vp.left || x > w - 32 - vp.right) {
+          _start = e.position;
+          _pointer = e.pointer;
+        }
+      },
+      onPointerUp: (e) {
+        if (e.pointer != _pointer || _start == null) return;
+        final d = e.position - _start!;
+        final fromLeft = _start!.dx < w / 2;
+        _start = null;
+        _pointer = null;
+        if (d.dy.abs() > 80) return;
+        if ((fromLeft && d.dx > 70) || (!fromLeft && d.dx < -70)) {
+          widget.navigator.currentState?.maybePop();
+        }
+      },
+      onPointerCancel: (e) {
+        if (e.pointer == _pointer) {
+          _start = null;
+          _pointer = null;
+        }
+      },
+      child: widget.child,
+    );
+  }
 }
 
 class WaleedTvApp extends StatelessWidget {
@@ -49,6 +102,12 @@ class WaleedTvApp extends StatelessWidget {
       },
       theme: ThemeData(
         useMaterial3: true,
+        // One transition everywhere; going back by swiping is handled by
+        // _EdgeSwipeBack (works from either screen edge).
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: ZoomPageTransitionsBuilder(),
+          TargetPlatform.iOS: ZoomPageTransitionsBuilder(),
+        }),
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF080B12),
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF080B12), elevation: 0, centerTitle: false),
@@ -63,10 +122,11 @@ class WaleedTvApp extends StatelessWidget {
       ),
       // iPhone/iPad: keep everything clear of the Dynamic Island, notch,
       // rounded corners and the home bar (TV boxes have no such insets).
-      builder: (context, child) {
-        final app = TvPointerOverlay(child: child ?? const SizedBox());
-        return app; // pages keep their own content clear of the Dynamic Island
-      },
+      navigatorKey: _nav,
+      builder: (context, child) => _EdgeSwipeBack(
+        navigator: _nav,
+        child: TvPointerOverlay(child: child ?? const SizedBox()),
+      ),
       home: const HomePage(),
     );
   }

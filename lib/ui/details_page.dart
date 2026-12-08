@@ -171,7 +171,7 @@ class _DetailsPageState extends State<DetailsPage> {
                   Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Directionality(
                       textDirection: TextDirection.ltr,
-                      child: RatingRow(id: m.id, imdb: m.imdbRating, scale: 1.3),
+                      child: RatingRow(id: m.id, imdb: m.imdbRating, scale: 1.3, anime: m.genres.contains('Animation') || widget.type == 'anime'),
                     ),
                     Text(
                       [
@@ -239,11 +239,13 @@ class _DetailsPageState extends State<DetailsPage> {
                             onTap: () => setState(() => _season = s),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                              color: selected ? kAccent : Colors.white10,
+                              color: selected
+                                  ? Colors.white.withValues(alpha: 0.92)
+                                  : Colors.white.withValues(alpha: 0.08),
                               child: Text(s == 0 ? 'إضافات' : 'الموسم $s',
                                   style: TextStyle(
-                                      color: selected ? Colors.black : Colors.white,
-                                      fontWeight: FontWeight.w600)),
+                                      color: selected ? const Color(0xFF0B0F18) : Colors.white,
+                                      fontWeight: FontWeight.w700)),
                             ),
                           );
                         },
@@ -366,20 +368,11 @@ class _Button extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TvFocusable(
         autofocus: autofocus,
-        radius: const BorderRadius.all(Radius.circular(30)),
+        radius: const BorderRadius.all(Radius.circular(14)),
         focusScale: 1.05,
         onTap: onTap,
-        child: Container(
-          color: kAccent,
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: Colors.black),
-            const SizedBox(width: 8),
-            Text(label,
-                style: const TextStyle(
-                    color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16)),
-          ]),
-        ),
+        // The main action (play) is soft white, the rest light glass.
+        child: GlassButtonBody(icon: icon, label: label, primary: autofocus),
       );
 }
 
