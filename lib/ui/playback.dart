@@ -62,7 +62,7 @@ class Playback {
     bool showList = false,
     (StreamItem, String)? prepared,
   }) async {
-    final nav = Navigator.of(context);
+    final nav = Navigator.of(context, rootNavigator: true);
     final videoId = ep?.id ?? meta.id;
     final lbl = label(ep);
 

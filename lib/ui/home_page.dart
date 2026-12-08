@@ -85,7 +85,7 @@ class _HomePageState extends State<HomePage> {
         action: SnackBarAction(
           label: 'الإعدادات',
           onPressed: () =>
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+              Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
         ),
       ));
       return;
@@ -99,7 +99,7 @@ class _HomePageState extends State<HomePage> {
       action: SnackBarAction(
         label: 'حدّث',
         onPressed: () =>
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+            Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
       ),
     ));
   }
@@ -143,7 +143,6 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       backgroundColor: kBg,
       extendBody: true,
-      bottomNavigationBar: Platform.isIOS ? _PhoneTabBar(onChanged: _loadContinue) : null,
       body: Focus(
         onKeyEvent: _edgeKey,
         child: AmbientBackground(
@@ -170,7 +169,7 @@ class _HomePageState extends State<HomePage> {
                           .push(MaterialPageRoute(builder: (_) => const SearchPage()));
                       _loadContinue();
                     },
-                    onSettings: () => Navigator.of(context)
+                    onSettings: () => Navigator.of(context, rootNavigator: true)
                         .push(MaterialPageRoute(builder: (_) => const SettingsPage())),
                   ),
                 ),

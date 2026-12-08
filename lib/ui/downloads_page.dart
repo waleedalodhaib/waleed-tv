@@ -24,7 +24,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
   Future<void> _play(DownloadItem d) async {
     final path = await d.path();
     if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
       builder: (_) => PlayerPage(
         meta: MetaItem(id: d.metaId, type: d.type, name: d.name, poster: d.poster, background: d.background),
         type: d.type,

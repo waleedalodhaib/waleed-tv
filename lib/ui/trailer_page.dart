@@ -13,7 +13,7 @@ class TrailerPage extends StatefulWidget {
   final MetaItem meta;
   const TrailerPage({super.key, required this.meta});
 
-  static Future<void> open(BuildContext context, MetaItem m) => Navigator.of(context)
+  static Future<void> open(BuildContext context, MetaItem m) => Navigator.of(context, rootNavigator: true)
       .push(MaterialPageRoute(builder: (_) => TrailerPage(meta: m)));
 
   @override

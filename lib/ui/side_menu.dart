@@ -334,7 +334,7 @@ class _RowsPage extends StatelessWidget {
                           primary: true,
                           icon: Icons.settings_rounded,
                           label: 'افتح الإعدادات',
-                          onTap: () => Navigator.of(context)
+                          onTap: () => Navigator.of(context, rootNavigator: true)
                               .push(MaterialPageRoute(builder: (_) => const SettingsPage())),
                         ),
                       ]),

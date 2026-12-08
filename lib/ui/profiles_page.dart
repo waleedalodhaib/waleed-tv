@@ -10,7 +10,8 @@ class ProfilesPage extends StatefulWidget {
   const ProfilesPage({super.key});
 
   static Future<void> open(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilesPage()));
+      Navigator.of(context, rootNavigator: true)
+          .push(MaterialPageRoute(builder: (_) => const ProfilesPage()));
 
   @override
   State<ProfilesPage> createState() => _ProfilesPageState();

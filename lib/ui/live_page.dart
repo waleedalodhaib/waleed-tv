@@ -52,7 +52,7 @@ class _LivePageState extends State<LivePage> {
                     icon: Icons.settings_rounded,
                     label: 'افتح الإعدادات',
                     onTap: () async {
-                      await Navigator.of(context)
+                      await Navigator.of(context, rootNavigator: true)
                           .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
                       setState(() => _data = _load());
                     },
@@ -79,7 +79,7 @@ class _LivePageState extends State<LivePage> {
                       return TvFocusable(
                         autofocus: af,
                         radius: const BorderRadius.all(Radius.circular(18)),
-                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        onTap: () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
                             builder: (_) => LivePlayerPage(channels: g.value, index: g.value.indexOf(c)))),
                         child: Container(
                           width: 180,

@@ -21,7 +21,7 @@ class StreamsPage extends StatelessWidget {
   });
 
   Future<void> _open(BuildContext context, StreamItem s) async {
-    final nav = Navigator.of(context);
+    final nav = Navigator.of(context, rootNavigator: true);
     final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
