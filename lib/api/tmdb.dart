@@ -153,18 +153,43 @@ class Tmdb {
     return out.length < 2 ? null : ('${col?['name'] ?? c['name'] ?? ''}', out);
   }
 
+  final _origMem = <String, String?>{};
+
+  /// The title's original language (ISO 639-1, e.g. "tr", "ar", "ko"), cached.
+  Future<String?> originalLanguage(String imdb, String type) async {
+    if (!imdb.startsWith('tt')) return null;
+    if (_origMem.containsKey(imdb)) return _origMem[imdb];
+    final p = await SharedPreferences.getInstance();
+    final saved = p.getString('orig_lang_$imdb');
+    if (saved != null) return _origMem[imdb] = saved.isEmpty ? null : saved;
+    final t = await _tmdbId(imdb, type);
+    if (t == null) return null; // no key / not found: try again next time
+    final j = await get('/${t.$1}/${t.$2}', const {}, 'en-US');
+    final lang = '${j?['original_language'] ?? ''}';
+    await p.setString('orig_lang_$imdb', lang);
+    return _origMem[imdb] = lang.isEmpty ? null : lang;
+  }
+
   /// YouTube trailer ids for an IMDb title (Arabic first, then English).
   Future<List<String>> trailers(String imdb, String type) async {
     final f = await get('/find/$imdb', {'external_source': 'imdb_id'}, 'en-US');
     final res = (f?[type == 'movie' ? 'movie_results' : 'tv_results'] as List?) ?? const [];
     if (res.isEmpty) return const [];
     final kind = type == 'movie' ? 'movie' : 'tv';
-    final v = await get('/$kind/${res.first['id']}/videos', {'include_video_language': 'ar,en,null'}, 'en-US');
+    // Every language: Turkish, Arabic, Korean… titles often only have a local trailer.
+    final v = await get('/$kind/${res.first['id']}/videos',
+        {'include_video_language': 'ar,en,tr,ko,ja,hi,es,fr,de,it,zh,ru,pt,null'}, 'en-US');
+    const order = {'Trailer': 0, 'Teaser': 1, 'Clip': 2, 'Opening Credits': 3, 'Featurette': 4};
     final list = ((v?['results'] as List?) ?? const [])
         .whereType<Map>()
-        .where((e) => e['site'] == 'YouTube' && (e['type'] == 'Trailer' || e['type'] == 'Teaser'))
+        .where((e) => e['site'] == 'YouTube' && order.containsKey(e['type']))
         .toList()
-      ..sort((a, b) => (a['type'] == 'Trailer' ? 0 : 1).compareTo(b['type'] == 'Trailer' ? 0 : 1));
+      ..sort((a, b) {
+        final t = order[a['type']]!.compareTo(order[b['type']]!);
+        if (t != 0) return t;
+        int lang(Map e) => e['iso_639_1'] == 'ar' ? 0 : e['iso_639_1'] == 'en' ? 1 : 2;
+        return lang(a).compareTo(lang(b));
+      });
     return list.map((e) => '${e['key']}').toList();
   }
 

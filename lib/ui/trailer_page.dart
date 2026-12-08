@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../api/models.dart';
@@ -41,7 +42,17 @@ class _TrailerPageState extends State<TrailerPage> {
     final l = await Trailers.instance.forTitle(widget.meta);
     if (!mounted) return;
     if (l == null) {
-      setState(() => _error = 'ما لقيت إعلان لهذا العمل');
+      final ids = await Trailers.instance.idsFor(widget.meta);
+      if (ids.isNotEmpty) {
+        // Couldn't play it here: open it in the YouTube app instead.
+        final ok = await launchUrl(Uri.parse('https://www.youtube.com/watch?v=${ids.first}'),
+            mode: LaunchMode.externalApplication);
+        if (ok && mounted) {
+          Navigator.of(context).maybePop();
+          return;
+        }
+      }
+      if (mounted) setState(() => _error = 'ما لقيت إعلان لهذا العمل');
       return;
     }
     await _player.open(Media(l.$1));

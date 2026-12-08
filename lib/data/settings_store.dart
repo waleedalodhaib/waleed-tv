@@ -92,7 +92,7 @@ class SettingsStore {
 
   static const _audio = 'pref_audio_lang'; // eng / ara / jpn / kor / file
   Future<String> audioLang() async =>
-      (await SharedPreferences.getInstance()).getString(_audio) ?? 'eng';
+      (await SharedPreferences.getInstance()).getString(_audio) ?? 'orig';
   Future<void> setAudioLang(String v) async =>
       (await SharedPreferences.getInstance()).setString(_audio, v);
 

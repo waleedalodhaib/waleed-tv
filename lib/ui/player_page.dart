@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -11,11 +12,13 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../api/models.dart';
 import '../api/subtitles.dart';
 import '../api/subdl.dart';
+import '../api/sub_align.dart';
 import '../data/progress_store.dart';
 import '../data/settings_store.dart';
 import 'playback.dart';
 import '../data/smart_store.dart';
 import '../api/aniskip.dart';
+import '../api/tmdb.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
 import 'screensaver.dart';
@@ -242,16 +245,38 @@ class _PlayerPageState extends State<PlayerPage> {
         return;
       }
     }
-    final pref = await SettingsStore.instance.audioLang(); // e.g. "eng"
+    var pref = await SettingsStore.instance.audioLang(); // e.g. "eng" or "orig"
+    if (pref == 'orig') {
+      // The title's own language: Turkish for a Turkish series, Korean for a K-drama…
+      final o = await Tmdb.instance.originalLanguage(
+          widget.meta.id, widget.type == 'movie' ? 'movie' : 'series');
+      pref = const {
+            'tr': 'tur', 'ar': 'ara', 'en': 'eng', 'ko': 'kor', 'ja': 'jpn', 'hi': 'hin',
+            'es': 'spa', 'fr': 'fre', 'de': 'ger', 'it': 'ita', 'ru': 'rus', 'zh': 'chi', 'pt': 'por',
+          }[o] ??
+          'eng';
+    }
     if (tracks.length < 2 || pref == 'file') return;
     bool isDub(AudioTrack t) => '${t.title ?? ''}'.toLowerCase().contains('dub');
     final codes = {
-      'eng': ['eng', 'en'],
-      'ara': ['ara', 'ar'],
-      'jpn': ['jpn', 'ja'],
-      'kor': ['kor', 'ko'],
+      'eng': ['eng', 'en', 'english'],
+      'ara': ['ara', 'ar', 'arabic'],
+      'jpn': ['jpn', 'ja', 'japanese'],
+      'kor': ['kor', 'ko', 'korean'],
+      'tur': ['tur', 'tr', 'turkish'],
+      'hin': ['hin', 'hi', 'hindi'],
+      'spa': ['spa', 'es', 'spanish'],
+      'fre': ['fre', 'fra', 'fr', 'french'],
+      'ger': ['ger', 'deu', 'de', 'german'],
+      'ita': ['ita', 'it', 'italian'],
+      'rus': ['rus', 'ru', 'russian'],
+      'chi': ['chi', 'zho', 'zh', 'chinese'],
+      'por': ['por', 'pt', 'portuguese'],
     }[pref] ?? [pref];
-    final match = tracks.where((t) => codes.contains((t.language ?? '').toLowerCase())).toList()
+    bool langMatch(AudioTrack t) =>
+        codes.contains((t.language ?? '').toLowerCase()) ||
+        codes.any((c) => c.length > 3 && '${t.title ?? ''}'.toLowerCase().contains(c));
+    final match = tracks.where(langMatch).toList()
       ..sort((a, b) => (isDub(a) ? 1 : 0).compareTo(isDub(b) ? 1 : 0));
     if (match.isNotEmpty) await _player.setAudioTrack(match.first);
   }
@@ -280,19 +305,53 @@ class _PlayerPageState extends State<PlayerPage> {
     return p.length >= 3 ? (int.tryParse(p[1]), int.tryParse(p[2])) : (null, null);
   }
 
-  Future<void> _useSubdl(SubdlItem s) async {
+  // Timing reference from Subtitle Sync (already matched to this exact file).
+  Future<List<double>?>? _refStarts;
+  Future<List<double>?> _reference() => _refStarts ??= () async {
+        final refs = [
+          ..._extSubs.where((x) => x.label.startsWith('Subtitle Sync') && x.lang == 'eng'),
+          ..._extSubs.where((x) => x.label.startsWith('Subtitle Sync') && x.lang != 'eng'),
+        ];
+        for (final r in refs.take(3)) {
+          final t = await SubAlign.fetch(r.url);
+          if (t == null) continue;
+          final st = SubAlign.starts(t);
+          if (st.length >= 20) return st;
+        }
+        return null;
+      }();
+
+  /// Loads a SubDL subtitle and lines it up with the playing file
+  /// (delay + frame-rate) using Subtitle Sync as the reference.
+  /// Returns true when it could be auto-synced.
+  Future<bool> _useSubdl(SubdlItem s, {bool quiet = false}) async {
     if (_seriesPrefs['subOff'] == true) SmartStore.instance.setSeries(widget.meta.id, 'subOff', null);
     final (season, episode) = _se;
-    final text = await Subdl.fetchText(s, season: season, episode: episode);
+    var text = await Subdl.fetchText(s, season: season, episode: episode);
     if (text == null) {
-      if (mounted) {
+      if (mounted && !quiet) {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('ما قدرت أحمّل هذي الترجمة')));
       }
-      return;
+      return false;
+    }
+    var synced = false;
+    final ref = await _reference();
+    if (ref != null) {
+      final sub = SubAlign.starts(text);
+      // Heavy search: run it off the UI thread so playback stays smooth.
+      final fit = await Isolate.run(() => SubAlign.find(sub, ref));
+      if (fit != null) {
+        text = SubAlign.apply(text, fit.$1, fit.$2);
+        synced = true;
+      }
     }
     await _player.setSubtitleTrack(SubtitleTrack.data(text, title: s.label, language: s.lang));
-    if (mounted) setState(() => _subLabel = s.label.replaceFirst('SubDL · ', ''));
+    if (mounted) {
+      setState(() => _subLabel =
+          '${s.label.replaceFirst('SubDL · ', '')}${synced ? ' · مضبوطة تلقائيًا' : ''}');
+    }
+    return synced;
   }
 
   Future<void> _setSubDelay(double v, {bool remember = true}) async {
@@ -334,7 +393,17 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) setState(() => _subLabel = 'بدون');
       return; // you turned subtitles off for this series
     }
-    // 1) Subtitle Sync (timed to this exact file) turns on by itself.
+    // 1) SubDL Arabic first, auto-synced to this file with Subtitle Sync.
+    //    Tries the best-matching releases until one lines up.
+    final sdAr = subdl.where((s) => s.lang == 'ara').toList();
+    for (final s in sdAr.take(4)) {
+      if (await _useSubdl(s, quiet: true)) return;
+    }
+    if (sdAr.isNotEmpty) {
+      await _useSubdl(sdAr.first, quiet: true); // not synced, still the best match
+      return;
+    }
+    // 2) No SubDL Arabic: Subtitle Sync Arabic, then the file's own, then OpenSubtitles.
     final syncedAr = synced.where((s) => s.lang == 'ara').firstOrNull;
     if (syncedAr != null) {
       await _useExternal(syncedAr);
@@ -349,13 +418,46 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) setState(() => _subLabel = 'العربية (من الملف)');
       return;
     }
-    final sdAr = subdl.where((s) => s.lang == 'ara').firstOrNull;
-    if (sdAr != null) {
-      await _useSubdl(sdAr);
+    final ar = list.where((s) => s.lang == 'ara').firstOrNull;
+    if (ar != null) {
+      await _useExternal(ar);
       return;
     }
-    final ar = list.where((s) => s.lang == 'ara').firstOrNull;
-    if (ar != null) await _useExternal(ar);
+    // 3) No Arabic anywhere: English (same order), and say so.
+    var english = false;
+    final sdEn = subdl.where((s) => s.lang == 'eng').toList();
+    for (final s in sdEn.take(3)) {
+      if (await _useSubdl(s, quiet: true)) {
+        english = true;
+        break;
+      }
+    }
+    if (!english && sdEn.isNotEmpty) english = (await _useSubdl(sdEn.first, quiet: true)) || true;
+    if (!english) {
+      final syncedEn = synced.where((s) => s.lang == 'eng').firstOrNull;
+      final embeddedEn = _player.state.tracks.subtitle
+          .where((t) => (t.language ?? '').toLowerCase().startsWith('en'))
+          .firstOrNull;
+      final osEn = list.where((s) => s.lang == 'eng').firstOrNull;
+      if (syncedEn != null) {
+        await _useExternal(syncedEn);
+        english = true;
+      } else if (embeddedEn != null) {
+        await _player.setSubtitleTrack(embeddedEn);
+        if (mounted) setState(() => _subLabel = 'English (من الملف)');
+        english = true;
+      } else if (osEn != null) {
+        await _useExternal(osEn);
+        english = true;
+      }
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(english
+            ? 'ما فيه ترجمة عربية لهذي الحلقة، شغّلت الإنجليزية'
+            : 'ما لقيت ترجمة لهذي الحلقة'),
+      ));
+    }
   }
 
   Future<void> _useExternal(SubtitleItem s) async {

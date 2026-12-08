@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../data/settings_store.dart';
 import 'doh_client.dart';
 import 'models.dart';
+import 'tmdb.dart';
 import '../data/smart_store.dart';
 
 /// TorBox links, built into the app.
@@ -45,6 +46,10 @@ class TorBox {
   /// [videoId] is "tt123" for a movie or "tt123:1:2" for an episode.
   Future<List<StreamItem>> streams(String videoId) async {
     lastMessage = null;
+    final imdb = videoId.split(':').first;
+    final orig = await Tmdb.instance
+        .originalLanguage(imdb, videoId.contains(':') ? 'series' : 'movie')
+        .catchError((_) => null);
     final key = await SettingsStore.instance.torboxKey();
     if (key == null) {
       lastMessage = 'ما فيه مفتاح TorBox محفوظ. روح للإعدادات وأضفه.';
@@ -98,7 +103,7 @@ class TorBox {
     out.sort((a, b) {
       final r = b.rank.compareTo(a.rank);
       if (r != 0) return r;
-      final p = _penalty(a).compareTo(_penalty(b));
+      final p = _penalty(a, orig).compareTo(_penalty(b, orig));
       if (p != 0) return p;
       return b.sizeBytes.compareTo(a.sizeBytes);
     });
@@ -152,9 +157,42 @@ class TorBox {
   }
 
   /// Lower is better: files that stream smoothly and keep the original audio.
-  static int _penalty(StreamItem s) {
+  static const _flags = {
+    'tr': ['🇹🇷', 'turkish', 'türkçe', 'turkce'],
+    'ar': ['🇸🇦', '🇪🇬', '🇦🇪', '🇱🇧', '🇸🇾', 'arabic'],
+    'ko': ['🇰🇷', 'korean'],
+    'ja': ['🇯🇵', 'japanese'],
+    'hi': ['🇮🇳', 'hindi'],
+    'es': ['🇪🇸', '🇲🇽', 'spanish', 'latino', 'castellano'],
+    'fr': ['🇫🇷', 'french', 'vff', 'vostfr'],
+    'de': ['🇩🇪', 'german'],
+    'it': ['🇮🇹', 'italian'],
+    'ru': ['🇷🇺', 'russian'],
+    'zh': ['🇨🇳', '🇹🇼', 'chinese', 'mandarin'],
+    'pt': ['🇵🇹', '🇧🇷', 'portuguese'],
+    'en': ['🇬🇧', '🇺🇸', 'english'],
+  };
+
+  /// Lower is better: smooth files with the original audio.
+  static int _penalty(StreamItem s, [String? orig]) {
     final t = '${s.title} ${s.name}'.toLowerCase();
     var p = 0;
+    if (orig != null && orig != 'en') {
+      // A non-English title (Turkish, Korean…): the original audio matters most.
+      final mine = _flags[orig] ?? const [];
+      final hasOrig = mine.any(t.contains);
+      final others = _flags.entries
+          .where((e) => e.key != orig && e.key != 'en')
+          .any((e) => e.value.any(t.contains));
+      if (hasOrig) p -= 3;
+      if (others && !hasOrig) p += 5; // dubbed into another language
+      if (t.contains('dub') && !hasOrig) p += 3;
+      p += SmartStore.instance.penalty(s.title);
+      if (t.contains('cam') || t.contains('hdts') || t.contains('telesync')) p += 6;
+      const gb = 1024 * 1024 * 1024;
+      if (s.sizeBytes > (s.rank >= 4 ? 25 : 12) * gb) p += 3;
+      return p;
+    }
     if (t.contains('remux')) p += 4; // huge bitrate, stutters on TV boxes
     const gb = 1024 * 1024 * 1024;
     final cap = s.rank >= 4 ? 25 * gb : s.rank == 3 ? 12 * gb : 6 * gb;

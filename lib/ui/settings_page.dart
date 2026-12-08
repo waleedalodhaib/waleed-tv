@@ -418,6 +418,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _Pills<String>(
                     value: _audio,
                     options: const [
+                      ('orig', 'الأصلية للعمل'),
                       ('eng', 'الإنجليزية'),
                       ('ara', 'العربية'),
                       ('jpn', 'اليابانية'),

@@ -17,7 +17,8 @@ features = (
     '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
     '    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n'
     '    <uses-feature android:name="android.hardware.microphone" android:required="false"/>\n'
-    '    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>\n'
+    '    <queries><intent><action android:name="android.speech.RecognitionService"/></intent>'
+    '<intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>\n'
     '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
     '    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n'
 )
