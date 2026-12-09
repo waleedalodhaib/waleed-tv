@@ -1,3 +1,5 @@
+import 'dart:io';
+
 class CatalogDef {
   final String type;
   final String id;
@@ -229,12 +231,48 @@ class StreamItem {
         (proxy['request'] as Map).forEach((k, v) => headers['$k'] = '$v');
       }
     }
+    final url = j['url']?.toString();
+    // Comet (ElfHosted) / Torrentio give a "playback" link that turns into the
+    // real file link on first use, and Comet locks it to the connection that
+    // asked. The app resolves it itself (same connection that listed the
+    // streams) and hands the player the final file link.
+    final viaRedirect = url != null && RegExp(r'/(playback|resolve)/').hasMatch(url);
     return StreamItem(
       addonName: addonName,
       name: (j['name'] ?? addonName).toString(),
       title: (j['title'] ?? j['description'] ?? '').toString(),
-      url: j['url']?.toString(),
+      url: viaRedirect ? null : url,
       headers: headers,
+      resolver: viaRedirect ? () => followRedirects(url, headers) : null,
     );
+  }
+}
+
+
+/// Follows the add-on's playback link to the final file link (up to 5 hops).
+/// Falls back to the original link if anything goes wrong.
+Future<String?> followRedirects(String url, Map<String, String> headers) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  var current = Uri.parse(url);
+  try {
+    for (var i = 0; i < 5; i++) {
+      final req = await client.getUrl(current).timeout(const Duration(seconds: 20));
+      req.followRedirects = false;
+      headers.forEach(req.headers.set);
+      final res = await req.close().timeout(const Duration(seconds: 60));
+      final loc = res.headers.value(HttpHeaders.locationHeader);
+      res.listen(null).cancel(); // don't download the video here
+      if (res.isRedirect && loc != null) {
+        current = current.resolve(loc);
+        continue;
+      }
+      if (res.statusCode >= 400) return url;
+      return current.toString();
+    }
+    return current.toString();
+  } catch (_) {
+    return url;
+  } finally {
+    client.close(force: true);
   }
 }
