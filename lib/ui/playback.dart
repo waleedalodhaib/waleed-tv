@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/models.dart';
 import '../api/torbox.dart';
+import '../api/stremio.dart';
 import '../data/settings_store.dart';
 import 'player_page.dart';
 import 'streams_page.dart';
@@ -41,7 +42,7 @@ class Playback {
   /// get the next episode ready before the current one ends).
   static Future<(StreamItem, String)?> prepare(String videoId) async {
     final pref = await SettingsStore.instance.quality();
-    final items = await TorBox.instance.streams(videoId);
+    final items = await Stremio.instance.allStreams(videoId.contains(':') ? 'series' : 'movie', videoId);
     final s = pick(items, pref);
     if (s == null) return null;
     try {
@@ -113,7 +114,7 @@ class Playback {
     );
 
     final pref = await SettingsStore.instance.quality();
-    final items = await TorBox.instance.streams(videoId);
+    final items = await Stremio.instance.allStreams(videoId.contains(':') ? 'series' : 'movie', videoId);
     final s = pick(items, pref);
     String? url;
     if (s != null) {

@@ -50,8 +50,14 @@ class Addon {
   final List<String> types;
   final List<String> idPrefixes;
   final List<CatalogDef> catalogs;
+  final String? logo;
+  final String? version;
+  final String? description;
 
   Addon({
+    this.logo,
+    this.version,
+    this.description,
     required this.manifestUrl,
     required this.base,
     required this.id,
@@ -88,6 +94,9 @@ class Addon {
       prefixes.add(p.toString());
     }
     return Addon(
+      logo: j['logo']?.toString(),
+      version: j['version']?.toString(),
+      description: j['description']?.toString(),
       manifestUrl: manifestUrl,
       base: baseOf(manifestUrl),
       id: j['id']?.toString() ?? manifestUrl,
@@ -237,7 +246,16 @@ class StreamItem {
     // asked. The app resolves it itself (same connection that listed the
     // streams) and hands the player the final file link.
     final viaRedirect = url != null && RegExp(r'/(playback|resolve)/').hasMatch(url);
+    final label = '${j['name'] ?? ''} ${j['title'] ?? j['description'] ?? ''}'.toLowerCase();
+    final quality = RegExp(r'2160|4k|uhd').hasMatch(label)
+        ? 4
+        : label.contains('1080')
+            ? 3
+            : label.contains('720')
+                ? 2
+                : 1;
     return StreamItem(
+      rank: quality,
       addonName: addonName,
       name: (j['name'] ?? addonName).toString(),
       title: (j['title'] ?? j['description'] ?? '').toString(),

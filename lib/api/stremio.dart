@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import 'torbox.dart';
+import '../data/settings_store.dart';
 import 'models.dart';
 
 /// Client for the Stremio add-on protocol (manifest / catalog / meta / stream).
@@ -46,7 +47,7 @@ class Stremio {
 
   Future<List<Addon>> addons() async {
     if (_addons != null) return _addons!;
-    final urls = AppConfig.addonUrls;
+    final urls = [...AppConfig.addonUrls, ...await SettingsStore.instance.userAddons()];
     final results = await Future.wait(urls.map((u) async {
       final j = await _get(u);
       return j == null ? null : Addon.fromJson(u, j);
@@ -56,6 +57,21 @@ class Stremio {
   }
 
   String _enc(String s) => Uri.encodeComponent(s);
+
+  /// Normalises a pasted link (stremio://, missing /manifest.json).
+  static String manifestUrl(String input) {
+    var u = input.trim();
+    if (u.startsWith('stremio://')) u = 'https://${u.substring(10)}';
+    if (!u.startsWith('http')) u = 'https://$u';
+    if (!u.endsWith('/manifest.json')) u = '${u.replaceAll(RegExp(r'/+$'), '')}/manifest.json';
+    return u;
+  }
+
+  /// Loads an add-on's manifest (null = the link doesn't answer).
+  Future<Addon?> check(String url) async {
+    final j = await _get(manifestUrl(url), timeout: const Duration(seconds: 12));
+    return j == null ? null : Addon.fromJson(manifestUrl(url), j);
+  }
 
   /// Catalog rows for the home screen (catalogs that need no extra input).
   Future<List<(Addon, CatalogDef)>> _homeCatalogs() async {
@@ -127,6 +143,20 @@ class Stremio {
       if (m is Map) return MetaItem.fromJson(Map<String, dynamic>.from(m));
     }
     return null;
+  }
+
+  /// All links for autoplay: the built-in TorBox ones first (already ranked),
+  /// then links from the add-ons you added.
+  Future<List<StreamItem>> allStreams(String type, String videoId) async {
+    final items = <StreamItem>[];
+    await for (final l in streams(type, videoId).timeout(const Duration(seconds: 35), onTimeout: (s) => s.close())) {
+      items
+        ..clear()
+        ..addAll(l);
+    }
+    // Same link from two places: keep the first.
+    final seen = <String>{};
+    return items.where((s) => seen.add('${s.title}|${s.sizeBytes}')).toList();
   }
 
   /// Streams from every add-on that provides them, as each one answers.

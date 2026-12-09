@@ -9,6 +9,8 @@ import '../data/settings_store.dart';
 import '../data/updater.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
+import '../api/models.dart';
+import '../api/stremio.dart';
 import 'profiles_page.dart';
 import '../data/sync_service.dart';
 import '../api/trakt.dart';
@@ -366,6 +368,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ],
                 ),
+              const _Section(
+                icon: Icons.link_rounded,
+                title: 'روابط الإضافات',
+                children: [_AddonManager()],
+              ),
               _Section(
                 icon: Icons.bolt_rounded,
                 title: 'TorBox',
@@ -855,6 +862,7 @@ class _SettingsLayoutState extends State<_SettingsLayout> {
   ];
   // Everything that needs a key or a link lives together under "الإضافات".
   static const _addons = [
+    'روابط الإضافات',
     'TorBox', 'الترجمات', 'الوصف العربي', 'التقييمات', 'القنوات المباشرة', 'فحص المفاتيح',
   ];
   int _sel = 0;
@@ -1043,4 +1051,195 @@ class _NavChip extends StatelessWidget {
           ]),
         ),
       );
+}
+
+
+/// One box to paste an add-on link; the added add-ons are listed below,
+/// each showing whether it answers right now (like Stremio / VortX).
+class _AddonManager extends StatefulWidget {
+  const _AddonManager();
+  @override
+  State<_AddonManager> createState() => _AddonManagerState();
+}
+
+class _AddonManagerState extends State<_AddonManager> {
+  final _ctrl = TextEditingController();
+  List<String> _urls = [];
+  final _status = <String, Addon?>{}; // null value = not answering
+  final _checking = <String>{};
+  bool _adding = false;
+  String? _msg;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    _urls = await SettingsStore.instance.userAddons();
+    if (mounted) setState(() {});
+    for (final u in _urls) {
+      _check(u);
+    }
+  }
+
+  Future<void> _check(String u) async {
+    setState(() => _checking.add(u));
+    final a = await Stremio.instance.check(u);
+    if (!mounted) return;
+    setState(() {
+      _checking.remove(u);
+      _status[u] = a;
+    });
+  }
+
+  Future<void> _add() async {
+    final raw = _ctrl.text.trim();
+    if (raw.isEmpty) return;
+    final url = Stremio.manifestUrl(raw);
+    if (_urls.contains(url)) {
+      setState(() => _msg = 'هذي الإضافة موجودة');
+      return;
+    }
+    setState(() {
+      _adding = true;
+      _msg = null;
+    });
+    final a = await Stremio.instance.check(url);
+    if (!mounted) return;
+    if (a == null) {
+      setState(() {
+        _adding = false;
+        _msg = 'الرابط ما يستجيب. تأكد إنه رابط الإضافة (manifest.json).';
+      });
+      return;
+    }
+    _urls = [..._urls, url];
+    _status[url] = a;
+    await SettingsStore.instance.setUserAddons(_urls);
+    Stremio.instance.resetAddons();
+    SyncService.instance.pushSoon(after: const Duration(seconds: 3));
+    _ctrl.clear();
+    setState(() {
+      _adding = false;
+      _msg = 'انضافت: ${a.name}';
+    });
+  }
+
+  Future<void> _remove(String u) async {
+    _urls = _urls.where((x) => x != u).toList();
+    await SettingsStore.instance.setUserAddons(_urls);
+    Stremio.instance.resetAddons();
+    SyncService.instance.pushSoon(after: const Duration(seconds: 3));
+    setState(() => _status.remove(u));
+  }
+
+  String _what(Addon a) {
+    const names = {
+      'stream': 'روابط تشغيل',
+      'subtitles': 'ترجمات',
+      'catalog': 'قوائم',
+      'meta': 'معلومات',
+    };
+    return a.resources.map((r) => names[r] ?? r).toSet().join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('الصق رابط الإضافة (مثل رابط Comet أو Torrentio من VortX أو Stremio) واضغط «إضافة».',
+          style: TextStyle(color: Colors.white60, height: 1.5)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(
+          child: TvTextField(
+            controller: _ctrl,
+            hint: 'https://…/manifest.json',
+            icon: Icons.link_rounded,
+            onSubmitted: (_) => _add(),
+          ),
+        ),
+        const SizedBox(width: 10),
+        _adding
+            ? const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2))
+            : _Btn('إضافة', Icons.add_rounded, _add),
+      ]),
+      if (_msg != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(_msg!, style: const TextStyle(color: Colors.white70)),
+        ),
+      const SizedBox(height: 16),
+      if (_urls.isEmpty)
+        const Text('ما فيه إضافات مضافة. المصادر المدمجة (TorBox) شغالة لحالها.',
+            style: TextStyle(color: Colors.white38)),
+      for (final u in _urls)
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 42,
+                height: 42,
+                child: _status[u]?.logo != null
+                    ? NetImage(_status[u]!.logo, fit: BoxFit.cover, cacheWidth: 120)
+                    : Container(
+                        color: Colors.white10,
+                        child: const Icon(Icons.extension_rounded, color: Colors.white54)),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_status[u]?.name ?? Uri.tryParse(u)?.host ?? u,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  if (_checking.contains(u))
+                    const Text('يفحص…', style: TextStyle(color: Colors.white54, fontSize: 12.5))
+                  else ...[
+                    Icon(
+                      _status[u] != null ? Icons.circle : Icons.circle_outlined,
+                      size: 10,
+                      color: _status[u] != null ? Colors.greenAccent : Colors.redAccent,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _status[u] != null
+                            ? 'يعمل · ${_what(_status[u]!)}'
+                            : 'لا يستجيب',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white60, fontSize: 12.5),
+                      ),
+                    ),
+                  ],
+                ]),
+              ]),
+            ),
+            IconButton(
+              tooltip: 'إعادة الفحص',
+              onPressed: () => _check(u),
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white54),
+            ),
+            IconButton(
+              tooltip: 'حذف',
+              onPressed: () => _remove(u),
+              icon: const Icon(Icons.delete_outline_rounded, color: Colors.white54),
+            ),
+          ]),
+        ),
+    ]);
+  }
 }

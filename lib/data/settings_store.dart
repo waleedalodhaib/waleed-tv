@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,7 +15,7 @@ class SettingsStore {
   /// (the user agreed to keep them in his own Supabase, behind his sync code).
   static const syncedKeys = [
     'torbox_api_key', 'mdblist_api_key', 'subdl_api_key', 'tmdb_api_key', 'gemini_api_key',
-    'subsync_link', 'm3u_link',
+    'subsync_link', 'm3u_link', 'user_addons',
   ];
 
   Future<Map<String, String>> syncSnapshot() async {
@@ -161,6 +162,20 @@ class SettingsStore {
 
   Future<String?> subSyncLink() => _str('subsync_link');
   Future<String?> m3uLink() => _str('m3u_link');
+
+  /// Add-on links the user added (manifest URLs), like Stremio / VortX.
+  Future<List<String>> userAddons() async {
+    final raw = await _str('user_addons');
+    if (raw == null) return [];
+    try {
+      return (jsonDecode(raw) as List).map((e) => '$e').toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> setUserAddons(List<String> urls) =>
+      _setStr('user_addons', urls.isEmpty ? null : jsonEncode(urls));
   Future<void> setM3uLink(String? v) => _setStr('m3u_link', v);
   Future<void> setSubSyncLink(String? v) => _setStr('subsync_link', v);
 }
