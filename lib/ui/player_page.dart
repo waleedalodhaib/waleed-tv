@@ -273,7 +273,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (remembered != null) {
       final m = tracks.where((t) => (t.language ?? '').toLowerCase() == remembered).toList();
       if (m.isNotEmpty) {
-        await _player.setETrack(m.first);
+        await _player.setAudioTrack(m.first);
         return;
       }
     }
@@ -310,7 +310,7 @@ class _PlayerPageState extends State<PlayerPage> {
         codes.any((c) => c.length > 3 && '${t.title ?? ''}'.toLowerCase().contains(c));
     final match = tracks.where(langMatch).toList()
       ..sort((a, b) => (isDub(a) ? 1 : 0).compareTo(isDub(b) ? 1 : 0));
-    if (match.isNotEmpty) await _player.setETrack(match.first);
+    if (match.isNotEmpty) await _player.setAudioTrack(match.first);
   }
 
   Future<void> _pickAudio() async {
@@ -322,7 +322,7 @@ class _PlayerPageState extends State<PlayerPage> {
           Icons.graphic_eq,
           _audioName(t),
           () {
-            _player.setETrack(t);
+            _player.setAudioTrack(t);
             final l = (t.language ?? '').toLowerCase();
             if (l.isNotEmpty) SmartStore.instance.setSeries(widget.meta.id, 'audio', l);
           },
