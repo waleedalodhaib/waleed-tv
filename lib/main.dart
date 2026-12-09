@@ -12,6 +12,7 @@ import 'data/smart_store.dart';
 import 'data/crash_log.dart';
 import 'data/profiles.dart';
 import 'data/sync_service.dart';
+import 'api/stremio.dart';
 import 'api/trakt.dart';
 import 'ui/home_page.dart';
 import 'ui/app_shell.dart';
@@ -60,6 +61,8 @@ Future<void> main() async {
   await safe(Profiles.instance.load, 'profiles');
   try {
     SyncService.instance.start();
+    // Add-ons added on the other device show up here right away.
+    SyncService.instance.changed.addListener(Stremio.instance.resetAddons);
     Trakt.instance.loadUser();
   } catch (e, st) {
     CrashLog.add('startup services: $e\n$st');

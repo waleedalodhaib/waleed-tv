@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -32,6 +33,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _autoNext = true;
   bool _heroTrailers = true;
   double _audioDelay = 0;
+  String _engine = 'exo';
   double _subSize = 44;
   int _subColor = 0xFFFFFFFF;
   bool _subBg = false;
@@ -73,7 +75,13 @@ class _SettingsPageState extends State<SettingsPage> {
       final n = await SettingsStore.instance.autoNext();
       final ht = await SettingsStore.instance.heroTrailers();
       final ad = await SettingsStore.instance.audioDelay();
-      if (mounted) setState(() => _audioDelay = ad);
+      final en = await SettingsStore.instance.engine();
+      if (mounted) {
+        setState(() {
+          _audioDelay = ad;
+          _engine = en;
+        });
+      }
       final ss = await SettingsStore.instance.subSize();
       final sc = await SettingsStore.instance.subColor();
       final sb = await SettingsStore.instance.subBackground();
@@ -272,64 +280,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   const SizedBox(height: 16),
                   if (!SyncService.instance.available)
                     _hint('المزامنة بين الأجهزة تتفعّل في التحديث الجاي.')
-                  else if (_syncCode == null) ...[
-                    _hint('أول جهاز: اضغط «رمز جديد». الجهاز الثاني: اضغط «عندي رمز» واكتب نفس الرمز.'),
-                    Wrap(spacing: 12, runSpacing: 12, children: [
-                      _Btn('رمز جديد', Icons.add_link_rounded, () async {
-                        final c = SyncService.newCode();
-                        await SyncService.instance.setCode(c);
-                        setState(() => _syncCode = c);
-                        SyncService.instance.start();
-                      }),
-                      _Btn('عندي رمز', Icons.keyboard_rounded, () async {
-                        final c = await askText(context, hint: 'رمز المزامنة (8 حروف)');
-                        if (c == null) return;
-                        await SyncService.instance.setCode(c);
-                        final code = await SyncService.instance.code();
-                        setState(() => _syncCode = code);
-                        SyncService.instance.start();
-                        await SyncService.instance.syncNow();
-                        _ctrl.text = await SettingsStore.instance.torboxKey() ?? '';
-                        _mdbCtrl.text = await SettingsStore.instance.mdblistKey() ?? '';
-                        _subdlCtrl.text = await SettingsStore.instance.subdlKey() ?? '';
-                        _tmdbCtrl.text = await SettingsStore.instance.tmdbKey() ?? '';
-                        _geminiCtrl.text = await SettingsStore.instance.geminiKey() ?? '';
-                        _syncCtrl.text = await SettingsStore.instance.subSyncLink() ?? '';
-                        _m3uCtrl.text = await SettingsStore.instance.m3uLink() ?? '';
-                        if (mounted) setState(() {});
-                        if (_ctrl.text.isNotEmpty) _saveKey();
-                      }),
-                    ]),
-                  ] else ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: kAccent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(children: [
-                        const Icon(Icons.sync_rounded, color: kAccent),
-                        const SizedBox(width: 10),
-                        const Text('رمز المزامنة: '),
-                        Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text('${_syncCode!.substring(0, 4)}-${_syncCode!.substring(4)}',
-                              style: const TextStyle(
-                                  fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 3)),
-                        ),
-                      ]),
-                    ),
-                    const SizedBox(height: 10),
+                  else ...[
+                    _hint('التلفزيون والآيفون مربوطين تلقائيًا: الإضافات والمفاتيح والمشاهدات والقوائم تنتقل بينهم مباشرة.'),
                     ValueListenableBuilder<String?>(
                       valueListenable: SyncService.instance.status,
                       builder: (_, st, __) => st == null ? const SizedBox() : _hint(st),
                     ),
                     Wrap(spacing: 12, runSpacing: 12, children: [
                       _Btn('زامن الحين', Icons.sync_rounded, () => SyncService.instance.syncNow()),
-                      _Btn('إلغاء الربط', Icons.link_off_rounded, () async {
-                        await SyncService.instance.setCode(null);
-                        setState(() => _syncCode = null);
-                      }),
                     ]),
                   ],
                 ],
@@ -450,7 +408,19 @@ class _SettingsPageState extends State<SettingsPage> {
                       SettingsStore.instance.setAutoplay(v);
                     },
                   ),
-                  _hint('تقديم الصوت (لسماعات البلوتوث والساوندبار). يتحفظ لهذا الجهاز.'),
+                  if (Platform.isAndroid) ...[
+                    _hint('محرك التشغيل. ExoPlayer أسلس وأخف ويضبط تأخير البلوتوث تلقائيًا، ولو ما شغّل ملف ينتقل لـ mpv لحاله.'),
+                    _Pills<String>(
+                      value: _engine,
+                      options: const [('exo', 'ExoPlayer (مستحسن)'), ('mpv', 'mpv')],
+                      onChanged: (v) {
+                        setState(() => _engine = v);
+                        SettingsStore.instance.setEngine(v);
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  _hint('تقديم الصوت (لسماعات البلوتوث والساوندبار، مع mpv). يتحفظ لهذا الجهاز.'),
                   _Pills<double>(
                     value: _audioDelay,
                     options: const [

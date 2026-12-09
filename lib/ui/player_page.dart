@@ -23,6 +23,7 @@ import '../api/aniskip.dart';
 import '../api/tmdb.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
+import 'engine.dart';
 import 'screensaver.dart';
 
 /// TV-first player.
@@ -38,7 +39,11 @@ class PlayerPage extends StatefulWidget {
   final StreamItem stream;
   final String url;
 
+  /// Other links for the same title, tried automatically if this one won't start.
+  final List<StreamItem> alternates;
+
   const PlayerPage({
+    this.alternates = const [],
     super.key,
     required this.meta,
     required this.type,
@@ -63,17 +68,8 @@ class _Btn {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final Player _player = Player(
-    configuration: const PlayerConfiguration(bufferSize: 128 * 1024 * 1024),
-  );
-  late final VideoController _video = VideoController(
-    _player,
-    configuration: Platform.isAndroid
-        // Decode and draw straight on the hardware surface: smooth on TV boxes.
-        // (Lip-sync is corrected with the per-device sound delay below.)
-        ? const VideoControllerConfiguration(vo: 'mediacodec_embed', hwdec: 'mediacodec')
-        : const VideoControllerConfiguration(enableHardwareAcceleration: true),
-  );
+  // ExoPlayer on Android (falls back to mpv by itself), mpv on iPhone.
+  final Engine _player = Engine();
 
   final _focus = FocusNode();
   final _subscriptions = <StreamSubscription>[];
@@ -139,7 +135,8 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _start() async {
-    await _mpv(_player, {
+    _player.preferExo = await SettingsStore.instance.engine() != 'mpv';
+    await _player.setProps({
       'cache': 'yes',
       'cache-secs': '120',
       'demuxer-max-bytes': '256MiB',
@@ -216,15 +213,42 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }));
     _subscriptions.add(_player.stream.position.listen(_onPosition));
-    await _player.open(Media(widget.url, httpHeaders: widget.stream.headers));
+    await _player.open(widget.url, widget.stream.headers);
+    _watchStart();
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _show(_Zone.bar);
     _loadSubtitles();
   }
 
+  // A link that doesn't start within a few seconds: move to the next one
+  // by itself (the way the big apps do) instead of spinning forever.
+  Timer? _startTimer;
+  void _watchStart() {
+    if (widget.alternates.isEmpty) return;
+    _startTimer = Timer(const Duration(seconds: 20), () async {
+      if (!mounted || _player.state.position > const Duration(seconds: 1)) return;
+      final msg = ScaffoldMessenger.of(context);
+      final nav = Navigator.of(context);
+      msg.showSnackBar(const SnackBar(content: Text('الرابط ما اشتغل، أجرّب رابط ثاني…')));
+      final n = await Playback.nextOf(widget.alternates);
+      if (!mounted || n == null || _player.state.position > const Duration(seconds: 1)) return;
+      nav.pushReplacement(MaterialPageRoute(
+        builder: (_) => PlayerPage(
+          meta: widget.meta,
+          type: widget.type,
+          videoId: widget.videoId,
+          episodeLabel: widget.episodeLabel,
+          stream: n.$1,
+          url: n.$2,
+          alternates: n.$3,
+        ),
+      ));
+    });
+  }
+
   // ---------- audio ----------
 
-  bool _realAudio(AudioTrack t) => t.id != 'auto' && t.id != 'no';
+  bool _realAudio(ETrack t) => t.id != 'auto' && t.id != 'no';
 
   static const _langNames = {
     'ara': 'العربية', 'ar': 'العربية', 'eng': 'English', 'en': 'English',
@@ -234,7 +258,7 @@ class _PlayerPageState extends State<PlayerPage> {
     'ger': 'Deutsch', 'deu': 'Deutsch', 'rus': 'Русский', 'tur': 'Türkçe',
   };
 
-  String _audioName(AudioTrack t) {
+  String _audioName(ETrack t) {
     final l = (t.language ?? '').toLowerCase();
     final name = _langNames[l] ?? (l.isEmpty ? null : l.toUpperCase());
     final title = t.title;
@@ -249,7 +273,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (remembered != null) {
       final m = tracks.where((t) => (t.language ?? '').toLowerCase() == remembered).toList();
       if (m.isNotEmpty) {
-        await _player.setAudioTrack(m.first);
+        await _player.setETrack(m.first);
         return;
       }
     }
@@ -265,7 +289,7 @@ class _PlayerPageState extends State<PlayerPage> {
           'eng';
     }
     if (tracks.length < 2 || pref == 'file') return;
-    bool isDub(AudioTrack t) => '${t.title ?? ''}'.toLowerCase().contains('dub');
+    bool isDub(ETrack t) => '${t.title ?? ''}'.toLowerCase().contains('dub');
     final codes = {
       'eng': ['eng', 'en', 'english'],
       'ara': ['ara', 'ar', 'arabic'],
@@ -281,12 +305,12 @@ class _PlayerPageState extends State<PlayerPage> {
       'chi': ['chi', 'zho', 'zh', 'chinese'],
       'por': ['por', 'pt', 'portuguese'],
     }[pref] ?? [pref];
-    bool langMatch(AudioTrack t) =>
+    bool langMatch(ETrack t) =>
         codes.contains((t.language ?? '').toLowerCase()) ||
         codes.any((c) => c.length > 3 && '${t.title ?? ''}'.toLowerCase().contains(c));
     final match = tracks.where(langMatch).toList()
       ..sort((a, b) => (isDub(a) ? 1 : 0).compareTo(isDub(b) ? 1 : 0));
-    if (match.isNotEmpty) await _player.setAudioTrack(match.first);
+    if (match.isNotEmpty) await _player.setETrack(match.first);
   }
 
   Future<void> _pickAudio() async {
@@ -298,7 +322,7 @@ class _PlayerPageState extends State<PlayerPage> {
           Icons.graphic_eq,
           _audioName(t),
           () {
-            _player.setAudioTrack(t);
+            _player.setETrack(t);
             final l = (t.language ?? '').toLowerCase();
             if (l.isNotEmpty) SmartStore.instance.setSeries(widget.meta.id, 'audio', l);
           },
@@ -358,7 +382,7 @@ class _PlayerPageState extends State<PlayerPage> {
         // If syncing fails, still show the subtitle as it is.
       }
     }
-    await _player.setSubtitleTrack(SubtitleTrack.data(body, title: s.label, language: s.lang));
+    await _player.subtitleText(body);
     if (mounted) {
       setState(() => _subLabel =
           '${s.label.replaceFirst('SubDL · ', '')}${synced ? ' · مضبوطة تلقائيًا' : ''}');
@@ -369,7 +393,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _setSubDelay(double v, {bool remember = true}) async {
     _subDelay = v;
     if (remember) SmartStore.instance.setSeries(widget.meta.id, 'subDelay', v == 0 ? null : v);
-    await _mpv(_player, {'sub-delay': v.toStringAsFixed(2)});
+    await _player.setProps({'sub-delay': v.toStringAsFixed(2)});
     if (mounted) setState(() {});
   }
 
@@ -378,7 +402,7 @@ class _PlayerPageState extends State<PlayerPage> {
   double _audioDelay = 0;
   Future<void> _setAudioDelay(double v) async {
     _audioDelay = double.parse(v.toStringAsFixed(3));
-    await _mpv(_player, {'audio-delay': _audioDelay.toStringAsFixed(3)});
+    await _player.setProps({'audio-delay': _audioDelay.toStringAsFixed(3)});
     await SettingsStore.instance.setAudioDelay(_audioDelay);
     if (mounted) setState(() {});
   }
@@ -459,7 +483,7 @@ class _PlayerPageState extends State<PlayerPage> {
         .where((t) => (t.language ?? '').toLowerCase().startsWith('ar'))
         .firstOrNull;
     if (embeddedAr != null) {
-      await _player.setSubtitleTrack(embeddedAr);
+      await _player.setEmbeddedSubtitle(embeddedAr);
       if (mounted) setState(() => _subLabel = 'العربية (من الملف)');
       return;
     }
@@ -488,7 +512,7 @@ class _PlayerPageState extends State<PlayerPage> {
         await _useExternal(syncedEn);
         english = true;
       } else if (embeddedEn != null) {
-        await _player.setSubtitleTrack(embeddedEn);
+        await _player.setEmbeddedSubtitle(embeddedEn);
         if (mounted) setState(() => _subLabel = 'English (من الملف)');
         english = true;
       } else if (osEn != null) {
@@ -507,7 +531,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _useExternal(SubtitleItem s) async {
     if (_seriesPrefs['subOff'] == true) SmartStore.instance.setSeries(widget.meta.id, 'subOff', null);
-    await _player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.label, language: s.lang));
+    await _player.subtitleUrl(s.url);
     if (mounted) setState(() => _subLabel = s.label);
   }
 
@@ -519,7 +543,7 @@ class _PlayerPageState extends State<PlayerPage> {
         Icons.subtitles_off,
         'بدون ترجمة',
         () {
-          _player.setSubtitleTrack(SubtitleTrack.no());
+          _player.subtitleOff();
           setState(() => _subLabel = 'بدون');
           SmartStore.instance.setSeries(widget.meta.id, 'subOff', true);
         }
@@ -529,7 +553,7 @@ class _PlayerPageState extends State<PlayerPage> {
           Icons.subtitles,
           '${t.title ?? t.language ?? t.id} (من الملف)',
           () {
-            _player.setSubtitleTrack(t);
+            _player.setEmbeddedSubtitle(t);
             setState(() => _subLabel = '${t.title ?? t.language ?? t.id}');
           }
         ),
@@ -962,6 +986,7 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final s in _subscriptions) {
       s.cancel();
     }
+    _startTimer?.cancel();
     _player.dispose();
     _preview?.dispose();
     _focus.dispose();
@@ -990,26 +1015,21 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Video(
-                controller: _video,
-                controls: NoVideoControls,
-                subtitleViewConfiguration: SubtitleViewConfiguration(
-                  style: TextStyle(
-                    fontSize: _subSize,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                    color: Color(_subColor),
-                    backgroundColor: _subBg ? const Color(0xAA000000) : Colors.transparent,
-                    shadows: _subBg
-                        ? null
-                        : const [
-                            Shadow(color: Colors.black, blurRadius: 6),
-                            Shadow(color: Colors.black, offset: Offset(1.5, 1.5), blurRadius: 2),
-                          ],
-                  ),
-                  textAlign: TextAlign.center,
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+              _player.view(
+                style: TextStyle(
+                  fontSize: _subSize,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                  color: Color(_subColor),
+                  backgroundColor: _subBg ? const Color(0xAA000000) : Colors.transparent,
+                  shadows: _subBg
+                      ? null
+                      : const [
+                          Shadow(color: Colors.black, blurRadius: 6),
+                          Shadow(color: Colors.black, offset: Offset(1.5, 1.5), blurRadius: 2),
+                        ],
                 ),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
               ),
               StreamBuilder<bool>(
                 stream: _player.stream.buffering,

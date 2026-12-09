@@ -83,6 +83,18 @@ class _DetailsPageState extends State<DetailsPage> {
       if (mounted) setState(() => _fav = v);
     });
     _loadProgress();
+    _meta.then((m) async {
+      if (m == null || !mounted) return;
+      // Get the play button's link ready while you read the page.
+      if (widget.type == 'movie') {
+        Playback.warm(m.id);
+        return;
+      }
+      final list = await ProgressStore.instance.continueWatching();
+      final p = list.where((e) => e.metaId == m.id).firstOrNull;
+      final id = p?.videoId ?? Playback.ordered(m).firstOrNull?.id;
+      if (id != null) Playback.warm(id);
+    });
   }
 
   Future<void> _download(MetaItem m, Episode? e) async {

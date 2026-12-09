@@ -28,7 +28,27 @@ class SyncService {
   Timer? _debounce, _periodic;
   bool _busy = false;
 
-  Future<String?> code() async => (await SharedPreferences.getInstance()).getString('sync_code');
+  /// Every copy of the app is yours, so all of them share one built-in code.
+  Future<String?> code() async => AppConfig.ownSyncCode.isNotEmpty
+      ? AppConfig.ownSyncCode
+      : (await SharedPreferences.getInstance()).getString('sync_code');
+
+  /// Devices that were linked with a typed code before: bring that data over
+  /// once, then forget the old code.
+  Future<void> _migrateOldCode() async {
+    final p = await SharedPreferences.getInstance();
+    final old = p.getString('sync_code');
+    if (AppConfig.ownSyncCode.isEmpty || old == null || old == AppConfig.ownSyncCode) return;
+    try {
+      final remote = await _pull(old);
+      if (remote != null) {
+        await _merge(remote);
+        changed.value++;
+      }
+      await p.remove('sync_code');
+      _dirty = true;
+    } catch (_) {}
+  }
 
   Future<void> setCode(String? c) async {
     final p = await SharedPreferences.getInstance();
@@ -162,7 +182,7 @@ class SyncService {
   /// comes back to the screen — so stopping on the TV shows up on the iPhone.
   void start() {
     if (!available) return;
-    syncNow();
+    _migrateOldCode().whenComplete(syncNow);
     _loop(true);
     _life ??= AppLifecycleListener(
       onResume: () {

@@ -89,6 +89,10 @@ class SettingsStore {
   Future<void> setSubBackground(bool v) async => (await SharedPreferences.getInstance()).setBool('sub_bg', v);
 
   /// Sound vs picture correction for this device (seconds, + = sound later).
+  /// Playback engine on Android: 'exo' (default) or 'mpv'.
+  Future<String> engine() async => (await SharedPreferences.getInstance()).getString('engine') ?? 'exo';
+  Future<void> setEngine(String v) async => (await SharedPreferences.getInstance()).setString('engine', v);
+
   Future<double> audioDelay() async =>
       (await SharedPreferences.getInstance()).getDouble('audio_delay') ?? 0;
   Future<void> setAudioDelay(double v) async =>

@@ -17,6 +17,7 @@ dependencies:
   media_kit: ^1.1.11
   media_kit_video: ^1.2.5
   media_kit_libs_video: ^1.0.5
+  video_player: ^2.14.0
   ota_update: ^7.1.0
   archive: '>=3.6.1 <5.0.0'
   youtube_explode_dart: ^2.3.0

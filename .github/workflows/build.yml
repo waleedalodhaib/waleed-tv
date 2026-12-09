@@ -39,7 +39,7 @@ jobs:
           python3 ci/patch_platforms.py
       - run: flutter pub get
       - name: Build APK
-        run: flutter build apk --release --dart-define=BUILD_NUMBER=${{ github.run_number }}
+        run: flutter build apk --release --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=OWN_SYNC_CODE=${{ secrets.OWN_SYNC_CODE }}
       - name: Restore the app signing key
         id: key
         uses: actions/cache/restore@v4
@@ -94,7 +94,7 @@ jobs:
       - run: flutter pub get
       - name: Build unsigned IPA (Sideloadly signs it)
         run: |
-          flutter build ios --release --no-codesign --dart-define=BUILD_NUMBER=${{ github.run_number }}
+          flutter build ios --release --no-codesign --dart-define=BUILD_NUMBER=${{ github.run_number }} --dart-define=OWN_SYNC_CODE=${{ secrets.OWN_SYNC_CODE }}
           mkdir -p Payload
           cp -R build/ios/iphoneos/Runner.app Payload/
           zip -qr WaleedTV.ipa Payload

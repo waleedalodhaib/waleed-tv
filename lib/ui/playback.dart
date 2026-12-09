@@ -38,20 +38,78 @@ class Playback {
     return items.first;
   }
 
+  /// Links in the order to try them: built-in TorBox first (fast, cached);
+  /// your add-ons only when it has nothing.
+  static Future<List<StreamItem>> links(String videoId) async {
+    final type = videoId.contains(':') ? 'series' : 'movie';
+    try {
+      final tb = await TorBox.instance.streams(videoId);
+      if (tb.isNotEmpty) return tb;
+    } catch (_) {}
+    return Stremio.instance.allStreams(type, videoId);
+  }
+
+  static List<StreamItem> ordered2(List<StreamItem> items, int pref) {
+    final first = pick(items, pref);
+    if (first == null) return const [];
+    return [first, ...items.where((s) => !identical(s, first))];
+  }
+
+  /// Resolves the best two links at the same time and keeps the first good one.
+  static Future<(StreamItem, String, List<StreamItem>)?> _race(List<StreamItem> order) async {
+    for (var i = 0; i < order.length && i < 6; i += 2) {
+      final pair = order.skip(i).take(2).toList();
+      final res = await Future.wait(pair.map((s) async {
+        try {
+          return await s.resolveUrl().timeout(const Duration(seconds: 20));
+        } catch (_) {
+          return null;
+        }
+      }));
+      for (var k = 0; k < pair.length; k++) {
+        final u = res[k];
+        if (u != null) {
+          final rest = order.skip(i + k + 1).take(5).toList();
+          return (pair[k], u, rest);
+        }
+      }
+    }
+    return null;
+  }
+
+  // Links prepared ahead (opening a title's page warms its play button).
+  static final _warm = <String, (DateTime, Future<(StreamItem, String, List<StreamItem>)?>)>{};
+
+  static Future<(StreamItem, String, List<StreamItem>)?> _prepareFull(String videoId) {
+    final hit = _warm[videoId];
+    if (hit != null && DateTime.now().difference(hit.$1) < const Duration(minutes: 20)) return hit.$2;
+    final f = () async {
+      final pref = await SettingsStore.instance.quality();
+      final r = await _race(ordered2(await links(videoId), pref));
+      if (r == null) _warm.remove(videoId); // try again next time
+      return r;
+    }();
+    _warm[videoId] = (DateTime.now(), f);
+    if (_warm.length > 30) _warm.remove(_warm.keys.first);
+    return f;
+  }
+
+  /// Start getting a title's link ready in the background.
+  static void warm(String videoId) {
+    SettingsStore.instance.autoplay().then((on) {
+      if (on) _prepareFull(videoId);
+    });
+  }
+
   /// Finds and prepares the best link without showing anything (used to
   /// get the next episode ready before the current one ends).
   static Future<(StreamItem, String)?> prepare(String videoId) async {
-    final pref = await SettingsStore.instance.quality();
-    final items = await Stremio.instance.allStreams(videoId.contains(':') ? 'series' : 'movie', videoId);
-    final s = pick(items, pref);
-    if (s == null) return null;
-    try {
-      final url = await s.resolveUrl();
-      return url == null ? null : (s, url);
-    } catch (_) {
-      return null;
-    }
+    final r = await _prepareFull(videoId);
+    return r == null ? null : (r.$1, r.$2);
   }
+
+  /// Next link to try when one doesn't start (same title).
+  static Future<(StreamItem, String, List<StreamItem>)?> nextOf(List<StreamItem> rest) => _race(rest);
 
   /// [replace]: swap the current screen (used for "next episode").
   static Future<void> start(
@@ -113,15 +171,9 @@ class Playback {
       ),
     );
 
-    final pref = await SettingsStore.instance.quality();
-    final items = await Stremio.instance.allStreams(videoId.contains(':') ? 'series' : 'movie', videoId);
-    final s = pick(items, pref);
-    String? url;
-    if (s != null) {
-      try {
-        url = await s.resolveUrl();
-      } catch (_) {}
-    }
+    final r = await _prepareFull(videoId);
+    final s = r?.$1;
+    final url = r?.$2;
     if (cancelled) return;
     nav.pop(); // loading dialog
 
@@ -136,7 +188,8 @@ class Playback {
         videoId: videoId,
         episodeLabel: lbl,
         stream: s,
-        url: url!,
+        url: url,
+        alternates: r!.$3,
       ),
     );
     replace ? nav.pushReplacement(route) : nav.push(route);
