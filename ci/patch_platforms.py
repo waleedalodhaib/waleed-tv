@@ -54,6 +54,8 @@ extra = """	<key>NSAppTransportSecurity</key>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>لربط التطبيق مع تلفزيونك تلقائيًا على نفس الشبكة</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>للبحث بالصوت</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
@@ -198,3 +200,47 @@ for g in [root / "android/app/build.gradle.kts", root / "android/app/build.gradl
             )
         g.write_text(t)
 print("proguard keep rules added")
+
+
+# ---------- App typeface (bundled, so text looks the same on every device) ----------
+# IBM Plex Sans Arabic (open licence, OFL). If it can't be fetched the build
+# still works and the app uses the device's own font.
+import urllib.request
+
+def _fetch_fonts():
+    sets = [
+        ("ibmplexsansarabic", "IBMPlexSansArabic", [("Regular", 400), ("Medium", 500), ("SemiBold", 600), ("Bold", 700)]),
+        ("tajawal", "Tajawal", [("Regular", 400), ("Medium", 500), ("Bold", 700)]),
+    ]
+    out = root / "assets/fonts"
+    out.mkdir(parents=True, exist_ok=True)
+    for folder, name, weights in sets:
+        files = []
+        try:
+            for w, n in weights:
+                url = f"https://github.com/google/fonts/raw/main/ofl/{folder}/{name}-{w}.ttf"
+                data = urllib.request.urlopen(url, timeout=60).read()
+                if len(data) < 30000 or data[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+                    raise ValueError(f"bad font file {url}")
+                f = out / f"{name}-{w}.ttf"
+                f.write_bytes(data)
+                files.append((f"assets/fonts/{name}-{w}.ttf", n))
+        except Exception as e:  # noqa: BLE001
+            print(f"font {name}: {e}")
+            continue
+        return name, files
+    return None, []
+
+name, files = _fetch_fonts()
+if files:
+    pub = root / "pubspec.yaml"
+    y = pub.read_text()
+    if "family: App" not in y:
+        block = "  fonts:\n    - family: App\n      fonts:\n" + "".join(
+            f"        - asset: {a}\n          weight: {w}\n" for a, w in files
+        )
+        y = y.replace("  uses-material-design: true\n", "  uses-material-design: true\n" + block, 1)
+        pub.write_text(y)
+    print(f"FONT_BUNDLED {name} ({len(files)} weights)")
+else:
+    print("FONT_NOT_BUNDLED")

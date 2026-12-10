@@ -267,22 +267,24 @@ class _RailItemState extends State<_RailItem> {
       child: TvFocusable(
         autofocus: widget.autofocus,
         focusScale: 1.0,
-        radius: const BorderRadius.all(Radius.circular(14)),
+        ring: false,
+        radius: const BorderRadius.all(Radius.circular(10)),
         onFocus: (f) => setState(() => _focused = f),
         onTap: widget.onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: widget.small ? 9 : 12),
+        child: Container(
+          color: _focused ? Colors.white.withValues(alpha: 0.16) : Colors.transparent,
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: widget.small ? 9 : 11),
           child: Row(children: [
             widget.leading ??
-                Icon(widget.icon, size: widget.small ? 24 : 28, color: _focused ? kAccent : color),
+                Icon(widget.icon, size: widget.small ? 21 : 23, color: color),
             const SizedBox(width: 18),
             Expanded(
               child: AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 160),
                 style: TextStyle(
                   fontFamily: DefaultTextStyle.of(context).style.fontFamily,
-                  fontSize: widget.small ? 17 : (_focused ? 23 : 21),
-                  fontWeight: _focused ? FontWeight.w900 : FontWeight.w600,
+                  fontSize: widget.small ? 16 : 18,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                   color: color,
                 ),
                 child: Text(widget.label),
@@ -290,8 +292,8 @@ class _RailItemState extends State<_RailItem> {
             ),
             AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 4,
-              height: on ? 26 : 0,
+              width: 3,
+              height: widget.selected ? 20 : 0,
               decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(2)),
             ),
           ]),

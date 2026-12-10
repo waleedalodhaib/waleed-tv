@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -43,12 +44,32 @@ class TorBox {
 
   Future<bool> validate(String key) async => (await account(key)) != null;
 
+  // Answers for the last titles, so asking again (or pressing play after
+  // the page prepared it) is instant.
+  final _cache = <String, (DateTime, Future<List<StreamItem>>)>{};
+
   /// [videoId] is "tt123" for a movie or "tt123:1:2" for an episode.
-  Future<List<StreamItem>> streams(String videoId) async {
+  Future<List<StreamItem>> streams(String videoId) {
+    final hit = _cache[videoId];
+    if (hit != null && DateTime.now().difference(hit.$1) < const Duration(minutes: 15)) return hit.$2;
+    final f = _streams(videoId);
+    _cache[videoId] = (DateTime.now(), f);
+    f.then((l) {
+      if (l.isEmpty) _cache.remove(videoId);
+    }, onError: (_) {
+      _cache.remove(videoId);
+    });
+    if (_cache.length > 40) _cache.remove(_cache.keys.first);
+    return f;
+  }
+
+  Future<List<StreamItem>> _streams(String videoId) async {
     lastMessage = null;
     final imdb = videoId.split(':').first;
-    final orig = await Tmdb.instance
+    // Runs alongside the search (not before it).
+    final origF = Tmdb.instance
         .originalLanguage(imdb, videoId.contains(':') ? 'series' : 'movie')
+        .timeout(const Duration(seconds: 4))
         .catchError((_) => null);
     final key = await SettingsStore.instance.torboxKey();
     if (key == null) {
@@ -76,27 +97,42 @@ class TorBox {
           'https://torrentio.strem.fun/sort=qualitysize%7Ctorbox=$key/stream/$type/$id.json',
     };
 
+    // Both searches run together. Once one has links, the other gets a short
+    // moment to add its own, instead of everyone waiting for the slowest.
     var failed = 0;
-    final lists = await Future.wait(sources.entries.map((e) async {
-      try {
-        final r = await _getWithDns(Uri.parse(e.value));
-        if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-        final j = jsonDecode(utf8.decode(r.bodyBytes));
-        final raw = (j is Map ? j['streams'] : null) as List? ?? const [];
-        return raw
-            .whereType<Map>()
-            .map((m) => _toItem(e.key, m))
-            .whereType<StreamItem>()
-            .toList();
-      } catch (_) {
-        failed++;
-        return <StreamItem>[];
-      }
-    }));
+    var pending = sources.length;
+    final lists = <List<StreamItem>>[];
+    final done = Completer<void>();
+    Timer? grace;
+    for (final e in sources.entries) {
+      () async {
+        try {
+          final r = await _getWithDns(Uri.parse(e.value), timeout: const Duration(seconds: 12));
+          if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+          final j = jsonDecode(utf8.decode(r.bodyBytes));
+          final raw = (j is Map ? j['streams'] : null) as List? ?? const [];
+          lists.add(raw.whereType<Map>().map((m) => _toItem(e.key, m)).whereType<StreamItem>().toList());
+        } catch (_) {
+          failed++;
+        }
+        pending--;
+        if (done.isCompleted) return;
+        if (pending == 0) {
+          done.complete();
+        } else if (lists.any((l) => l.isNotEmpty)) {
+          grace ??= Timer(const Duration(milliseconds: 1500), () {
+            if (!done.isCompleted) done.complete();
+          });
+        }
+      }();
+    }
+    await done.future;
+    grace?.cancel();
+    final orig = await origF;
 
     final seen = <String>{};
     final out = <StreamItem>[];
-    for (final s in lists.expand((l) => l)) {
+    for (final s in List.of(lists).expand((l) => l)) {
       final k = '${s.rank}|${s.sizeBytes}|${s.title.split('\n').first.toLowerCase()}';
       if (seen.add(k)) out.add(s);
     }
@@ -116,14 +152,13 @@ class TorBox {
   }
 
   /// GET that falls back to encrypted DNS when the local DNS can't resolve.
-  Future<http.Response> _getWithDns(Uri uri, {Map<String, String>? headers}) async {
+  Future<http.Response> _getWithDns(Uri uri,
+      {Map<String, String>? headers, Duration timeout = const Duration(seconds: 30)}) async {
     try {
-      return await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+      return await _client.get(uri, headers: headers).timeout(timeout);
     } catch (e) {
       if (!'$e'.contains('host lookup')) rethrow;
-      return DohClient.instance.client
-          .get(uri, headers: headers)
-          .timeout(const Duration(seconds: 30));
+      return DohClient.instance.client.get(uri, headers: headers).timeout(timeout);
     }
   }
 

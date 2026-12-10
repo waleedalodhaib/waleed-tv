@@ -82,6 +82,7 @@ class _HomePageState extends State<HomePage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         duration: const Duration(seconds: 8),
         content: const Text('عشان تطلع الروابط: أضف مفتاح TorBox أو اربط المزامنة'),
+        persist: false,
         action: SnackBarAction(
           label: 'الإعدادات',
           onPressed: () =>
@@ -96,6 +97,7 @@ class _HomePageState extends State<HomePage> {
       behavior: SnackBarBehavior.floating,
       duration: const Duration(seconds: 8),
       content: Text('فيه نسخة جديدة ($n)'),
+      persist: false,
       action: SnackBarAction(
         label: 'حدّث',
         onPressed: () =>
@@ -519,18 +521,19 @@ class _HeroState extends State<_Hero> {
                   onTap: () => showSideMenu(context),
                   child: Container(
                     color: Colors.black.withValues(alpha: 0.35),
-                    padding: const EdgeInsets.all(9),
-                    child: const Icon(Icons.menu_rounded, size: 26),
+                    padding: const EdgeInsets.all(8),
+                    child: const Icon(Icons.menu_rounded, size: 22),
                   ),
                 ),
-                const SizedBox(width: 16),
-                ...[
-                  const Text('Waleed',
-                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
-                  const Text(' TV',
-                      style: TextStyle(
-                          fontSize: 26, fontWeight: FontWeight.w900, color: kAccent, letterSpacing: -0.5)),
-                ],
+                const Spacer(),
+                // The name sits in the far corner, clear of the title art.
+                const Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: 'Waleed'),
+                    TextSpan(text: ' TV', style: TextStyle(color: kAccent)),
+                  ]), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                ),
               ]),
             ),
           ),
@@ -550,13 +553,13 @@ class _HeroState extends State<_Hero> {
                 children: [
                   if (m.logo != null)
                     SizedBox(
-                      height: 110,
-                      width: 420,
+                      height: 96,
+                      width: 380,
                       child: NetImage(m.logo, fit: BoxFit.contain, alignment: Alignment.centerRight, cacheWidth: 600),
                     )
                   else
-                    Text(m.name,
-                        style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w900, height: 1.1)),
+                    DirText(m.name,
+                        style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, height: 1.15)),
                   const SizedBox(height: 14),
                   Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Directionality(
@@ -572,7 +575,7 @@ class _HeroState extends State<_Hero> {
                   const SizedBox(height: 12),
                   FutureBuilder<String>(
                     future: Translate.instance.describe(english: m.description, imdbId: m.id, type: m.type),
-                    builder: (_, t) => Text(t.data ?? m.description ?? '',
+                    builder: (_, t) => DirText(t.data ?? m.description ?? '',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 16, height: 1.5, color: Colors.white)),
@@ -612,10 +615,10 @@ class _HeroState extends State<_Hero> {
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 300),
                         margin: const EdgeInsets.only(left: 6),
-                        width: k == _i ? 26 : 8,
-                        height: 6,
+                        width: k == _i ? 20 : 6,
+                        height: 4,
                         decoration: BoxDecoration(
-                          color: k == _i ? kAccent : Colors.white30,
+                          color: k == _i ? Colors.white : Colors.white30,
                           borderRadius: BorderRadius.circular(3),
                         ),
                       ),

@@ -10,6 +10,8 @@ import '../data/settings_store.dart';
 import '../data/updater.dart';
 import 'tv_pointer.dart';
 import 'widgets.dart';
+import 'player_page.dart';
+import '../data/pairing.dart';
 import '../api/models.dart';
 import '../api/stremio.dart';
 import 'profiles_page.dart';
@@ -281,13 +283,41 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (!SyncService.instance.available)
                     _hint('المزامنة بين الأجهزة تتفعّل في التحديث الجاي.')
                   else ...[
-                    _hint('التلفزيون والآيفون مربوطين تلقائيًا: الإضافات والمفاتيح والمشاهدات والقوائم تنتقل بينهم مباشرة.'),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: SyncService.instance.linked,
+                      builder: (_, on, __) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: (on ? Colors.greenAccent : Colors.white).withValues(alpha: 0.07),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(children: [
+                          Icon(on ? Icons.check_circle_rounded : Icons.wifi_find_rounded,
+                              color: on ? Colors.greenAccent : Colors.white70),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ValueListenableBuilder<String>(
+                              valueListenable: Pairing.instance.state,
+                              builder: (_, st, __) => Text(
+                                on
+                                    ? 'أجهزتك مربوطة: الإضافات والمفاتيح والمشاهدات والقوائم تنتقل بينها مباشرة.'
+                                    : (st.isEmpty ? 'يبحث عن أجهزتك على نفس الواي فاي…' : st),
+                                style: const TextStyle(height: 1.5),
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _hint('الربط تلقائي بدون رمز: افتح التطبيق على التلفزيون والآيفون وهم على نفس الواي فاي مرة وحدة.'),
                     ValueListenableBuilder<String?>(
                       valueListenable: SyncService.instance.status,
                       builder: (_, st, __) => st == null ? const SizedBox() : _hint(st),
                     ),
                     Wrap(spacing: 12, runSpacing: 12, children: [
                       _Btn('زامن الحين', Icons.sync_rounded, () => SyncService.instance.syncNow()),
+                      _Btn('ابحث عن أجهزتي', Icons.wifi_find_rounded, () => Pairing.instance.scan(force: true)),
                     ]),
                   ],
                 ],
@@ -372,6 +402,21 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.play_circle_outline_rounded,
                 title: 'التشغيل',
                 children: [
+                  _hint('جرّب المشغّل بمقطع قصير: تشوف الأزرار وتتأكد إن الصوت مطابق للصورة.'),
+                  Wrap(children: [
+                    _Btn('جرّب المشغّل', Icons.play_arrow_rounded, () {
+                      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
+                        builder: (_) => PlayerPage(
+                          meta: MetaItem(id: 'test', type: 'movie', name: 'تجربة المشغّل'),
+                          type: 'movie',
+                          videoId: 'test',
+                          stream: StreamItem(addonName: 'test', name: 'test', title: 'test', rank: 3),
+                          url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+                        ),
+                      ));
+                    }),
+                  ]),
+                  const SizedBox(height: 16),
                   _hint('الجودة المفضّلة'),
                   _Pills<int>(
                     value: _quality,
@@ -641,8 +686,8 @@ class _Section extends StatelessWidget {
       padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
         color: const Color(0xFF111A2A).withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white10),
+        borderRadius: BorderRadius.circular(16),
+        
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -808,8 +853,9 @@ class _Btn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TvFocusable(
-        radius: const BorderRadius.all(Radius.circular(14)),
-        focusScale: 1.05,
+        radius: const BorderRadius.all(Radius.circular(10)),
+        focusScale: 1.04,
+        ring: false,
         onTap: onTap,
         child: GlassButtonBody(icon: icon, label: label, small: true),
       );
@@ -959,15 +1005,20 @@ class _NavItemState extends State<_NavItem> {
       child: TvFocusable(
         autofocus: widget.autofocus,
         focusScale: 1.0,
-        radius: const BorderRadius.all(Radius.circular(14)),
+        ring: false,
+        radius: const BorderRadius.all(Radius.circular(10)),
         onFocus: (f) {
           setState(() => _focused = f);
           if (f) widget.onFocus();
         },
         onTap: widget.onFocus,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          color: widget.selected ? Colors.white.withValues(alpha: 0.06) : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          color: _focused
+              ? Colors.white.withValues(alpha: 0.16)
+              : widget.selected
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : Colors.transparent,
           child: Row(children: [
             Icon(widget.icon, size: 22, color: on ? kAccent : color),
             const SizedBox(width: 14),

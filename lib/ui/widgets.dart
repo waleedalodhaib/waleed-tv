@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../api/ratings.dart';
 import 'tv_pointer.dart';
+import 'ui_scale.dart';
 import 'sections.dart';
 import 'side_menu.dart' show showSideMenu;
 
@@ -110,6 +111,10 @@ class TvFocusable extends StatefulWidget {
   final FocusNode? focusNode;
   final KeyEventResult Function(KeyEvent e)? onKey;
 
+  /// Draw the white outline when focused. Buttons turn white instead
+  /// (see [FocusedScope]) and pass false.
+  final bool ring;
+
   const TvFocusable({
     super.key,
     required this.child,
@@ -121,6 +126,7 @@ class TvFocusable extends StatefulWidget {
     this.onFocus,
     this.focusNode,
     this.onKey,
+    this.ring = true,
   });
 
   @override
@@ -144,8 +150,9 @@ class _TvFocusableState extends State<TvFocusable> {
     }
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return;
-    final rect = box.localToGlobal(Offset.zero) & box.size;
-    final inside = rect.contains(TvPointer.instance.position.value);
+    final rect = Rect.fromPoints(
+        box.localToGlobal(Offset.zero), box.localToGlobal(box.size.bottomRight(Offset.zero)));
+    final inside = rect.contains(TvPointer.instance.position.value * UiScale.value);
     if (inside != _hovered) setState(() => _hovered = inside);
   }
   bool _holding = false;
@@ -211,10 +218,10 @@ class _TvFocusableState extends State<TvFocusable> {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           borderRadius: widget.radius,
-          color: on ? Colors.white.withValues(alpha: 0.10) : Colors.transparent,
           border: Border.all(
-              color: on ? Colors.white.withValues(alpha: 0.85) : Colors.transparent,
-              width: 1.5),
+              color: on && widget.ring ? Colors.white : Colors.transparent,
+              width: 2,
+              strokeAlign: BorderSide.strokeAlignOutside),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -241,7 +248,10 @@ class _TvFocusableState extends State<TvFocusable> {
                       alignment: 0.5, duration: const Duration(milliseconds: 150));
                 }
               },
-              child: ClipRRect(borderRadius: widget.radius, child: widget.child),
+              child: ClipRRect(
+                borderRadius: widget.radius,
+                child: FocusedScope(on: on, child: widget.child),
+              ),
             ),
           ),
         ),
@@ -387,6 +397,43 @@ class RatingRow extends StatelessWidget {
 
 // ---------------- cards ----------------
 
+/// Tells what's inside a [TvFocusable] whether it is focused right now.
+class FocusedScope extends InheritedWidget {
+  final bool on;
+  const FocusedScope({super.key, required this.on, required super.child});
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FocusedScope>()?.on ?? false;
+  @override
+  bool updateShouldNotify(FocusedScope old) => old.on != on;
+}
+
+/// Text that reads the right way round: Arabic right-to-left, English
+/// left-to-right (so an English sentence's full stop lands at its end).
+class DirText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+  const DirText(this.text, {super.key, this.style, this.maxLines, this.overflow});
+
+  static bool isRtl(String t) => RegExp(r'[\u0590-\u08FF\uFB1D-\uFEFC]').hasMatch(t);
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = isRtl(text);
+    final ambient = Directionality.of(context) == TextDirection.rtl;
+    return Text(
+      text,
+      style: style,
+      maxLines: maxLines,
+      overflow: overflow,
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+      // Stay on the reading side of the page either way.
+      textAlign: rtl == ambient ? TextAlign.start : TextAlign.end,
+    );
+  }
+}
+
 class PosterCard extends StatelessWidget {
   final String? poster;
   final String title;
@@ -466,12 +513,12 @@ class PosterCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Text(title,
+          DirText(title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
           if (subtitle != null)
-            Text(subtitle!,
+            DirText(subtitle!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11.5, color: Colors.white54)),
@@ -529,9 +576,9 @@ class LandscapeCard extends StatelessWidget {
             ),
             const Center(
               child: CircleAvatar(
-                radius: 22,
-                backgroundColor: Color(0x99000000),
-                child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 30),
+                radius: 18,
+                backgroundColor: Color(0x80000000),
+                child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 24),
               ),
             ),
             Positioned(
@@ -539,12 +586,12 @@ class LandscapeCard extends StatelessWidget {
               right: 12,
               bottom: 12,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title,
+                DirText(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 if (subtitle != null)
-                  Text(subtitle!,
+                  DirText(subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white70, fontSize: 12)),
@@ -575,15 +622,7 @@ class RowTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: rowPadding(context, 0).copyWith(top: 26, bottom: 6),
-        child: Row(children: [
-          Container(
-            width: 4,
-            height: 20,
-            decoration: BoxDecoration(color: kAccent, borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(width: 10),
-          Text(text, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-        ]),
+        child: Text(text, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
       );
 }
 
@@ -612,8 +651,9 @@ class PillButton extends StatelessWidget {
         autofocus: autofocus,
         focusNode: focusNode,
         onKey: onKey,
-        radius: const BorderRadius.all(Radius.circular(14)),
-        focusScale: 1.05,
+        radius: const BorderRadius.all(Radius.circular(10)),
+        focusScale: 1.04,
+        ring: false,
         onTap: onTap,
         child: GlassButtonBody(icon: icon, label: label, primary: primary),
       );
@@ -630,18 +670,25 @@ class GlassButtonBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = primary ? const Color(0xFF0B0F18) : Colors.white;
-    return Container(
+    // Flat, no outline. Focused = solid white, like the big TV apps.
+    final on = FocusedScope.of(context);
+    final light = primary || on;
+    final fg = light ? const Color(0xFF0B0F18) : Colors.white;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 110),
       padding: EdgeInsets.symmetric(horizontal: small ? 14 : 18, vertical: small ? 8 : 10),
       decoration: BoxDecoration(
-        color: primary ? Colors.white.withValues(alpha: 0.92) : Colors.white.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: primary ? 0 : 0.16)),
+        color: on
+            ? Colors.white
+            : primary
+                ? Colors.white.withValues(alpha: 0.88)
+                : Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: fg, size: small ? 19 : 22),
+        Icon(icon, color: fg, size: small ? 18 : 21),
         SizedBox(width: small ? 6 : 8),
-        Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: small ? 14 : 15)),
+        Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: small ? 13.5 : 15)),
       ]),
     );
   }
@@ -800,9 +847,8 @@ class BackArrow extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
+          color: Colors.black.withValues(alpha: 0.40),
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
         ),
         child: const Icon(Icons.menu_rounded, size: 20, color: Colors.white),
       );
@@ -837,9 +883,8 @@ class BackArrowBody extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
+          color: Colors.black.withValues(alpha: 0.40),
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
         ),
         alignment: Alignment.center,
         // RTL: "back" points to the right.

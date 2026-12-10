@@ -28,26 +28,48 @@ class SyncService {
   Timer? _debounce, _periodic;
   bool _busy = false;
 
-  /// Every copy of the app is yours, so all of them share one built-in code.
-  Future<String?> code() async => AppConfig.ownSyncCode.isNotEmpty
-      ? AppConfig.ownSyncCode
-      : (await SharedPreferences.getInstance()).getString('sync_code');
-
-  /// Devices that were linked with a typed code before: bring that data over
-  /// once, then forget the old code.
-  Future<void> _migrateOldCode() async {
+  /// This device's sync code. Every device makes one on first launch;
+  /// [Pairing] then brings your devices onto the same one by itself.
+  Future<String?> code() async {
     final p = await SharedPreferences.getInstance();
-    final old = p.getString('sync_code');
-    if (AppConfig.ownSyncCode.isEmpty || old == null || old == AppConfig.ownSyncCode) return;
+    var c = p.getString('sync_code');
+    if (c == null || c.isEmpty) {
+      c = newCode();
+      await p.setString('sync_code', c);
+    }
+    return c;
+  }
+
+  /// True once this device shares its code with another device of yours.
+  Future<bool> paired() async => (await SharedPreferences.getInstance()).getBool('sync_paired') ?? false;
+  Future<void> setPaired(bool v) async {
+    await (await SharedPreferences.getInstance()).setBool('sync_paired', v);
+    linked.value = v;
+  }
+
+  final linked = ValueNotifier<bool>(false);
+
+  /// Move this device onto another device's code, keeping what both have.
+  Future<void> adopt(String other) async {
+    final mine = await code();
+    if (other == mine) return setPaired(true);
+    for (var i = 0; i < 40 && _busy; i++) {
+      await Future.delayed(const Duration(milliseconds: 250));
+    }
+    _busy = true;
     try {
-      final remote = await _pull(old);
-      if (remote != null) {
-        await _merge(remote);
-        changed.value++;
-      }
-      await p.remove('sync_code');
+      final remote = await _pull(other);
+      if (remote != null) await _merge(remote);
+      await setCode(other);
+      await setPaired(true);
       _dirty = true;
-    } catch (_) {}
+      changed.value++;
+    } catch (e) {
+      status.value = 'تعذّر الربط ($e)';
+    } finally {
+      _busy = false;
+    }
+    await syncNow();
   }
 
   Future<void> setCode(String? c) async {
@@ -182,7 +204,8 @@ class SyncService {
   /// comes back to the screen — so stopping on the TV shows up on the iPhone.
   void start() {
     if (!available) return;
-    _migrateOldCode().whenComplete(syncNow);
+    paired().then((v) => linked.value = v);
+    syncNow();
     _loop(true);
     _life ??= AppLifecycleListener(
       onResume: () {

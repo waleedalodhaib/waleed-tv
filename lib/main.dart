@@ -12,6 +12,7 @@ import 'data/smart_store.dart';
 import 'data/crash_log.dart';
 import 'data/profiles.dart';
 import 'data/sync_service.dart';
+import 'data/pairing.dart';
 import 'api/stremio.dart';
 import 'api/trakt.dart';
 import 'ui/home_page.dart';
@@ -20,6 +21,7 @@ import 'ui/sections.dart';
 import 'ui/screensaver.dart';
 import 'ui/tv_pointer.dart';
 import 'ui/widgets.dart';
+import 'ui/ui_scale.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,10 +59,12 @@ Future<void> main() async {
     CrashLog.add('MediaKit: $e\n$st');
   }
   await safe(TvPointer.instance.load, 'pointer');
+  if (Platform.isAndroid) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   await safe(SmartStore.instance.load, 'smart');
   await safe(Profiles.instance.load, 'profiles');
   try {
     SyncService.instance.start();
+    Pairing.instance.start();
     // Add-ons added on the other device show up here right away.
     SyncService.instance.changed.addListener(Stremio.instance.resetAddons);
     Trakt.instance.loadUser();
@@ -224,26 +228,73 @@ class WaleedTvApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF080B12),
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF080B12), elevation: 0, centerTitle: false),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+        fontFamily: 'App',
+        // Small dark toast (not the wide light bar).
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xF21A1F2B),
+          contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14, fontFamily: 'App', height: 1.4),
+          actionTextColor: accent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          elevation: 0,
+          width: Platform.isAndroid ? 460 : null,
+        ),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
         colorScheme: ColorScheme.fromSeed(
           seedColor: accent,
           brightness: Brightness.dark,
           primary: accent,
           surface: const Color(0xFF121826),
         ),
-        focusColor: accent.withValues(alpha: 0.25),
+        focusColor: Colors.transparent,
       ),
       // iPhone/iPad: keep everything clear of the Dynamic Island, notch,
       // rounded corners and the home bar (TV boxes have no such insets).
       navigatorKey: _nav,
       navigatorObservers: [_canPop],
-      builder: (context, child) => _EdgeSwipeBack(
-        navigator: _nav,
-        child: Stack(children: [
-          IdleWatcher(navigator: _nav, child: TvPointerOverlay(child: child ?? const SizedBox())),
-          if (Platform.isIOS) const _FloatingBack(),
-        ]),
-      ),
+      builder: (context, child) {
+        final app = _EdgeSwipeBack(
+          navigator: _nav,
+          child: Stack(children: [
+            IdleWatcher(navigator: _nav, child: TvPointerOverlay(child: child ?? const SizedBox())),
+            if (Platform.isIOS) const _FloatingBack(),
+          ]),
+        );
+        // TV: draw on a 1280-wide canvas so everything has the compact,
+        // sharp proportions of the big streaming apps (see UiScale).
+        final mq = MediaQuery.of(context);
+        final sz = mq.size;
+        final tv = Platform.isAndroid && sz.width > sz.height && sz.height >= 480 && sz.width < 1280;
+        final s = tv ? sz.width / 1280 : 1.0;
+        UiScale.value = s;
+        if (s == 1) return app;
+        final virtual = Size(sz.width / s, sz.height / s);
+        return ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: virtual.width,
+            maxWidth: virtual.width,
+            minHeight: virtual.height,
+            maxHeight: virtual.height,
+            child: Transform.scale(
+              scale: s,
+              alignment: Alignment.topLeft,
+              child: MediaQuery(
+                data: mq.copyWith(
+                  size: virtual,
+                  devicePixelRatio: mq.devicePixelRatio * s,
+                  padding: mq.padding / s,
+                  viewPadding: mq.viewPadding / s,
+                  viewInsets: mq.viewInsets / s,
+                ),
+                child: app,
+              ),
+            ),
+          ),
+        );
+      },
       home: Platform.isIOS ? const AppShell() : const SectionHost(),
     );
   }

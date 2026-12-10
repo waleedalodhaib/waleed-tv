@@ -3,11 +3,14 @@ on:
   workflow_dispatch:
   push:
     branches: [diagnose]
+permissions:
+  contents: write
 jobs:
   launch:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v4
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -21,18 +24,14 @@ jobs:
           api-level: 30
           arch: x86_64
           target: google_apis
+          profile: tv_1080p
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            adb install -r app.apk
-            adb logcat -b all -c || true
-            adb shell am start -W -n com.waleed.waleed_tv/.MainActivity || true
-            sleep 25
-            adb logcat -b all -d > logcat.txt || true
-            echo "===== APP LINES ====="
-            grep -E "waleed|Fatal signal|F DEBUG|F libc|AndroidRuntime|E flutter|I flutter|ActivityManager: (Start proc|Process com.waleed)|ActivityTaskManager: START" logcat.txt | tail -250 || true
-            adb shell pidof com.waleed.waleed_tv && echo APP_RUNNING || echo APP_NOT_RUNNING
-      - uses: actions/upload-artifact@v4
+          script: bash ci/tour.sh
+      - name: Publish the screenshots to the 'screens' branch
         if: always()
-        with:
-          name: logcat
-          path: logcat.txt
+        run: |
+          pip install -q pillow
+          python3 ci/sheets.py
+          cd out && git init -q && git checkout -q -b screens && git add -A
+          git -c user.name=ci -c user.email=ci@local commit -qm "screens" 
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} screens

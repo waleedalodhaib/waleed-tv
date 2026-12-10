@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart' as vp;
 
 import '../api/sub_align.dart';
 import '../data/crash_log.dart';
+import 'ui_scale.dart';
 
 /// An audio or subtitle track inside the file.
 class ETrack {
@@ -97,14 +98,16 @@ class Engine {
   bool _disposed = false;
   _Sub _sub = const _Sub.none();
 
-  Future<void> open(String url, Map<String, String>? headers) async {
+  /// [start]: where to begin (resume point), so the file is opened once at
+  /// the right place instead of starting at 0 and jumping.
+  Future<void> open(String url, Map<String, String>? headers, {Duration start = Duration.zero}) async {
     _url = url;
     _headers = headers;
     if (preferExo && Platform.isAndroid) {
       try {
         final exo = _Exo(_s, _fatal);
         _d = exo;
-        await exo.open(url, headers ?? const {}, _props);
+        await exo.open(url, headers ?? const {}, _props, start);
         changed.value++;
         return;
       } catch (e) {
@@ -113,7 +116,7 @@ class Engine {
         _d = null;
       }
     }
-    await _useMpv(Duration.zero);
+    await _useMpv(start);
   }
 
   Future<void> _useMpv(Duration at) async {
@@ -267,7 +270,7 @@ class _Mpv implements _Driver {
       if (!_s.track.isClosed) _s.track.add(ETrackNow(_a(t.audio)));
     }));
     if (at > Duration.zero) {
-      _subs.add(_p.stream.duration.where((d) => d > Duration.zero).take(1).listen((_) => _p.seek(at)));
+      await setProps({'start': (at.inMilliseconds / 1000).toStringAsFixed(1)});
     }
     await _p.open(mk.Media(url, httpHeaders: headers));
   }
@@ -351,6 +354,9 @@ class _Cue {
   const _Cue(this.start, this.end, this.text);
 }
 
+TextDirection _dir(String t) =>
+    RegExp(r'[\u0590-\u08FF\uFB1D-\uFEFC]').hasMatch(t) ? TextDirection.rtl : TextDirection.ltr;
+
 List<_Cue> _parseCues(String body) {
   final out = <_Cue>[];
   final time = RegExp(r'(\d+):(\d{2}):(\d{2})[,.](\d{1,3})');
@@ -393,7 +399,7 @@ class _Exo implements _Driver {
   bool _lastPlaying = false, _lastBuffering = true, _lastDone = false;
   Duration _lastDur = Duration.zero;
 
-  Future<void> open(String url, Map<String, String> headers, Map<String, String> props) async {
+  Future<void> open(String url, Map<String, String> headers, Map<String, String> props, Duration at) async {
     await setProps(props);
     _c = vp.VideoPlayerController.networkUrl(
       Uri.parse(url),
@@ -410,6 +416,7 @@ class _Exo implements _Driver {
     if (_audio.isNotEmpty && !_audio.any((t) => t.id == _current?.id)) {
       throw Exception('no playable audio track');
     }
+    if (at > Duration.zero && at < _c.value.duration) await _c.seekTo(at);
     _c.addListener(_tick);
     await _c.play();
     _tick();
@@ -530,29 +537,44 @@ class _Exo implements _Driver {
   }
 
   @override
-  Widget view(TextStyle style, EdgeInsets padding) => Stack(fit: StackFit.expand, children: [
-        const ColoredBox(color: Colors.black),
-        Center(
+  Widget view(TextStyle style, EdgeInsets padding) => LayoutBuilder(builder: (context, c) {
+        Widget video = Center(
           child: AspectRatio(
             aspectRatio: _c.value.isInitialized && _c.value.aspectRatio > 0 ? _c.value.aspectRatio : 16 / 9,
             child: vp.VideoPlayer(_c),
           ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Padding(
-            padding: padding,
-            child: ValueListenableBuilder<String>(
-              valueListenable: _caption,
-              builder: (_, text, __) => text.isEmpty
-                  ? const SizedBox.shrink()
-                  : Text(text, textAlign: TextAlign.center, style: style),
+        );
+        // The app is drawn smaller on TV (see UiScale). The video is a real
+        // Android surface, so it is laid out at its true size and scaled back.
+        final s = UiScale.value;
+        if (s != 1) {
+          video = OverflowBox(
+            minWidth: c.maxWidth * s,
+            maxWidth: c.maxWidth * s,
+            minHeight: c.maxHeight * s,
+            maxHeight: c.maxHeight * s,
+            child: Transform.scale(scale: 1 / s, child: video),
+          );
+        }
+        return Stack(fit: StackFit.expand, children: [
+          const ColoredBox(color: Colors.black),
+          video,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Padding(
+              padding: padding,
+              child: ValueListenableBuilder<String>(
+                valueListenable: _caption,
+                builder: (_, text, __) => text.isEmpty
+                    ? const SizedBox.shrink()
+                    : Text(text, textAlign: TextAlign.center, textDirection: _dir(text), style: style),
+              ),
             ),
           ),
-        ),
-      ]);
+        ]);
+      });
 
   @override
   Future<void> dispose() async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
@@ -55,23 +57,43 @@ class Playback {
     return [first, ...items.where((s) => !identical(s, first))];
   }
 
-  /// Resolves the best two links at the same time and keeps the first good one.
+  /// Opens the best two links at the same time. The first choice wins as
+  /// soon as it answers; if the second answers first, the first gets a short
+  /// moment and then the second is used. Nothing waits for a slow link.
   static Future<(StreamItem, String, List<StreamItem>)?> _race(List<StreamItem> order) async {
     for (var i = 0; i < order.length && i < 6; i += 2) {
       final pair = order.skip(i).take(2).toList();
-      final res = await Future.wait(pair.map((s) async {
-        try {
-          return await s.resolveUrl().timeout(const Duration(seconds: 20));
-        } catch (_) {
-          return null;
+      final urls = List<String?>.filled(pair.length, null);
+      var finished = 0;
+      final done = Completer<int?>();
+      Timer? grace;
+      void check() {
+        if (done.isCompleted) return;
+        if (urls[0] != null) {
+          done.complete(0);
+        } else if (finished == pair.length) {
+          done.complete(pair.length > 1 && urls[1] != null ? 1 : null);
+        } else if (pair.length > 1 && urls[1] != null) {
+          grace ??= Timer(const Duration(milliseconds: 1500), () {
+            if (!done.isCompleted) done.complete(1);
+          });
         }
-      }));
+      }
+
       for (var k = 0; k < pair.length; k++) {
-        final u = res[k];
-        if (u != null) {
-          final rest = order.skip(i + k + 1).take(5).toList();
-          return (pair[k], u, rest);
-        }
+        () async {
+          try {
+            urls[k] = await pair[k].resolveUrl().timeout(const Duration(seconds: 15));
+          } catch (_) {}
+          finished++;
+          check();
+        }();
+      }
+      final win = await done.future;
+      grace?.cancel();
+      if (win != null) {
+        final rest = order.skip(i).where((s) => !identical(s, pair[win])).take(5).toList();
+        return (pair[win], urls[win]!, rest);
       }
     }
     return null;
@@ -152,46 +174,116 @@ class Playback {
       return;
     }
 
-    var cancelled = false;
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (_) => PopScope(
-        onPopInvokedWithResult: (didPop, _) => cancelled = true,
-        child: const Center(
+    // The player's loading screen opens the instant you press, with the
+    // title's art, and playback takes over from it without a jump.
+    final future = _prepareFull(videoId);
+    final loading = PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 160),
+      reverseTransitionDuration: const Duration(milliseconds: 120),
+      transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+      pageBuilder: (_, __, ___) => _Loading(
+        meta: meta,
+        label: lbl,
+        future: future,
+        onDone: (n, r) {
+          if (r == null) {
+            n.pushReplacement(MaterialPageRoute(
+              builder: (_) => StreamsPage(meta: meta, type: type, videoId: videoId, episodeLabel: lbl),
+            ));
+            return;
+          }
+          n.pushReplacement(PageRouteBuilder<void>(
+            transitionDuration: Duration.zero,
+            reverseTransitionDuration: const Duration(milliseconds: 150),
+            transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+            pageBuilder: (_, __, ___) => PlayerPage(
+              meta: meta,
+              type: type,
+              videoId: videoId,
+              episodeLabel: lbl,
+              stream: r.$1,
+              url: r.$2,
+              alternates: r.$3,
+            ),
+          ));
+        },
+      ),
+    );
+    replace ? nav.pushReplacement(loading) : nav.push(loading);
+  }
+}
+
+class _Loading extends StatefulWidget {
+  final MetaItem meta;
+  final String? label;
+  final Future<(StreamItem, String, List<StreamItem>)?> future;
+  final void Function(NavigatorState nav, (StreamItem, String, List<StreamItem>)? r) onDone;
+  const _Loading({required this.meta, required this.label, required this.future, required this.onDone});
+  @override
+  State<_Loading> createState() => _LoadingState();
+}
+
+class _LoadingState extends State<_Loading> {
+  @override
+  void initState() {
+    super.initState();
+    widget.future.then((r) {
+      if (mounted) widget.onDone(Navigator.of(context), r);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Scaffold(backgroundColor: Colors.black, body: PlaySplash(meta: widget.meta, label: widget.label));
+}
+
+/// The title's art, dimmed, with its name and a thin spinner: what you see
+/// from pressing play until the first frame.
+class PlaySplash extends StatelessWidget {
+  final MetaItem meta;
+  final String? label;
+  const PlaySplash({super.key, required this.meta, this.label});
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        const ColoredBox(color: Colors.black),
+        if (meta.background != null)
+          Opacity(opacity: 0.32, child: NetImage(meta.background, cacheWidth: 1280)),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              radius: 1.1,
+              colors: [Color(0x00000000), Color(0xB3000000)],
+            ),
+          ),
+        ),
+        Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CircularProgressIndicator(color: kAccent),
-            SizedBox(height: 16),
-            Material(
-              type: MaterialType.transparency,
-              child: Text('أجهّز أفضل رابط…', style: TextStyle(fontSize: 18)),
+            if (meta.logo != null)
+              SizedBox(height: 86, width: 340, child: NetImage(meta.logo, fit: BoxFit.contain))
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 40),
+                child: DirText(meta.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+              ),
+            if (label != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: DirText(label!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15, color: Colors.white70)),
+              ),
+            const SizedBox(height: 26),
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
             ),
           ]),
         ),
-      ),
-    );
-
-    final r = await _prepareFull(videoId);
-    final s = r?.$1;
-    final url = r?.$2;
-    if (cancelled) return;
-    nav.pop(); // loading dialog
-
-    if (s == null || url == null) {
-      openList(); // shows the reason / other links
-      return;
-    }
-    final route = MaterialPageRoute(
-      builder: (_) => PlayerPage(
-        meta: meta,
-        type: type,
-        videoId: videoId,
-        episodeLabel: lbl,
-        stream: s,
-        url: url,
-        alternates: r!.$3,
-      ),
-    );
-    replace ? nav.pushReplacement(route) : nav.push(route);
-  }
+      ]);
 }

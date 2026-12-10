@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -28,6 +29,7 @@ class DetailsPage extends StatefulWidget {
 }
 
 class _DetailsPageState extends State<DetailsPage> {
+  Timer? _warmTimer;
   late final Future<MetaItem?> _meta = Stremio.instance.meta(widget.type, widget.id);
   int? _season;
 
@@ -104,6 +106,7 @@ class _DetailsPageState extends State<DetailsPage> {
     msg.hideCurrentSnackBar();
     msg.showSnackBar(SnackBar(
       content: Text(err ?? 'بدأ التنزيل. تابعه من القائمة ← التنزيلات'),
+      persist: false,
       action: err == null
           ? SnackBarAction(
               label: 'التنزيلات',
@@ -204,10 +207,10 @@ class _DetailsPageState extends State<DetailsPage> {
                               fit: BoxFit.contain, alignment: AlignmentDirectional.centerStart.resolve(TextDirection.rtl))),
                     )
                   else
-                    Text(m.name,
+                    DirText(m.name,
                         style: TextStyle(
-                            fontSize: MediaQuery.sizeOf(context).width < 700 ? 30 : 42,
-                            fontWeight: FontWeight.w900)),
+                            fontSize: MediaQuery.sizeOf(context).width < 700 ? 30 : 40,
+                            fontWeight: FontWeight.w800)),
                   const SizedBox(height: 10),
                   Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Directionality(
@@ -228,7 +231,7 @@ class _DetailsPageState extends State<DetailsPage> {
                       constraints: const BoxConstraints(maxWidth: 760),
                       child: FutureBuilder<String>(
                         future: Translate.instance.describe(english: m.description, imdbId: m.id, type: widget.type),
-                        builder: (_, t) => Text(t.data ?? m.description!,
+                        builder: (_, t) => DirText(t.data ?? m.description!,
                             maxLines: 5,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 16, height: 1.6)),
@@ -314,6 +317,11 @@ class _DetailsPageState extends State<DetailsPage> {
                             _play(m, video: e);
                           },
                           onLongPress: () => _episodeMenu(m, e),
+                          // Resting on an episode gets its link ready, so OK starts it at once.
+                          onFocus: (f) {
+                            _warmTimer?.cancel();
+                            if (f) _warmTimer = Timer(const Duration(milliseconds: 700), () => Playback.warm(e.id));
+                          },
                           child: Container(
                             color: Colors.white.withValues(alpha: 0.05),
                             child: Row(children: [
@@ -349,7 +357,7 @@ class _DetailsPageState extends State<DetailsPage> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('${e.episode}. ${e.title}',
+                                    DirText('${e.episode}. ${e.title}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -362,7 +370,7 @@ class _DetailsPageState extends State<DetailsPage> {
                                             type: widget.type,
                                             season: e.season,
                                             episode: e.episode),
-                                        builder: (_, t) => Text(t.data ?? e.overview!,
+                                        builder: (_, t) => DirText(t.data ?? e.overview!,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(color: Colors.white60, height: 1.4)),
@@ -432,8 +440,9 @@ class _Button extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TvFocusable(
         autofocus: autofocus,
-        radius: const BorderRadius.all(Radius.circular(14)),
-        focusScale: 1.05,
+        radius: const BorderRadius.all(Radius.circular(10)),
+        focusScale: 1.04,
+        ring: false,
         onTap: onTap,
         // The main action (play) is soft white, the rest light glass.
         child: GlassButtonBody(icon: icon, label: label, primary: autofocus),

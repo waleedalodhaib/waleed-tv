@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widgets.dart';
+import 'ui_scale.dart';
 
 /// A mouse-style pointer for the TV remote.
 /// Arrows move it, OK clicks, holding an arrow at the screen edge scrolls,
@@ -16,16 +16,18 @@ class TvPointer {
   static final TvPointer instance = TvPointer._();
   static const _prefKey = 'tv_pointer_enabled';
 
-  final enabled = ValueNotifier<bool>(Platform.isAndroid);
+  // Off unless you turn it on: the remote's arrows move between items, the
+  // way every TV app works.
+  final enabled = ValueNotifier<bool>(false);
   final position = ValueNotifier<Offset>(const Offset(200, 200));
-  final visible = ValueNotifier<bool>(true);
+  final visible = ValueNotifier<bool>(false);
   int _suspended = 0;
 
   bool get active => enabled.value && _suspended == 0;
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
-    enabled.value = p.getBool(_prefKey) ?? Platform.isAndroid;
+    enabled.value = p.getBool(_prefKey) ?? false;
   }
 
   Future<void> setEnabled(bool v) async {
@@ -88,7 +90,7 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
   void _show() {
     _p.visible.value = true;
     _hide?.cancel();
-    _hide = Timer(const Duration(seconds: 20), () => _p.visible.value = false);
+    _hide = Timer(const Duration(seconds: 6), () => _p.visible.value = false);
   }
 
   bool _onKey(KeyEvent e) {
@@ -164,7 +166,8 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     return false;
   }
 
-  void _tapAt(Offset pos) {
+  void _tapAt(Offset at) {
+    final pos = at * UiScale.value;
     final id = ++_pointerId;
     GestureBinding.instance.handlePointerEvent(
         PointerDownEvent(pointer: id, position: pos, kind: PointerDeviceKind.touch));
@@ -174,7 +177,8 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     });
   }
 
-  void _longPressAt(Offset pos) {
+  void _longPressAt(Offset at) {
+    final pos = at * UiScale.value;
     final id = ++_pointerId;
     GestureBinding.instance.handlePointerEvent(
         PointerDownEvent(pointer: id, position: pos, kind: PointerDeviceKind.touch));
@@ -202,7 +206,7 @@ class _TvPointerOverlayState extends State<TvPointerOverlay> {
     _p.position.value = next;
     if (atEdge) {
       GestureBinding.instance.handlePointerEvent(PointerScrollEvent(
-        position: next,
+        position: next * UiScale.value,
         kind: PointerDeviceKind.mouse,
         scrollDelta: dir * (90.0 + _repeat * 20.0).clamp(90.0, 320.0),
       ));

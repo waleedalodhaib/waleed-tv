@@ -1,0 +1,48 @@
+s home
+k DPAD_DOWN 2
+w 3
+s home_row
+k DPAD_CENTER
+w 9
+s details
+k DPAD_DOWN 3
+w 2
+s details_episodes
+k BACK
+w 3
+k DPAD_UP 5
+w 1
+k DPAD_RIGHT 2
+w 2
+s rail
+k DPAD_DOWN 8
+k DPAD_CENTER
+w 6
+s settings
+k DPAD_DOWN 2
+w 2
+s settings_playback
+k DPAD_LEFT
+w 1
+s settings_playback_in
+k DPAD_CENTER
+w 2
+s player_loading
+w 14
+s player_playing
+k DPAD_DOWN
+w 1
+s player_controls
+k DPAD_RIGHT 2
+w 1
+s player_button_focus
+k DPAD_CENTER
+w 2
+s player_list
+k BACK
+w 1
+k DPAD_UP
+k DPAD_RIGHT 4
+s player_scrub
+w 4
+s player_after_scrub

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
@@ -108,6 +109,11 @@ class _PlayerPageState extends State<PlayerPage> {
   String _subLabel = 'بدون';
   String _audioLabel = '—';
 
+  bool _firstFrame = false; // until then the title's art covers the black screen
+  double _tapX = 0;
+  int? _flash; // -1 / 1: the "10 seconds" hint after a double tap
+  Timer? _flashTimer;
+
   // Thumbnail preview while scrubbing (a second, silent player).
   Player? _preview;
   VideoController? _previewVideo;
@@ -157,7 +163,6 @@ class _PlayerPageState extends State<PlayerPage> {
     _subscriptions.add(_player.stream.duration.listen((d) {
       if (!_resumed && d > Duration.zero) {
         _resumed = true;
-        if (_resumeAt > Duration.zero && _resumeAt < d) _player.seek(_resumeAt);
         if (_isAnime && _isEpisode) {
           AniSkip.instance.times(widget.meta.id, widget.videoId, d).then((t) {
             if (mounted && t.isNotEmpty) setState(() => _aniSkip = t);
@@ -191,6 +196,9 @@ class _PlayerPageState extends State<PlayerPage> {
       });
     }
     _subscriptions.add(_player.stream.buffering.listen((b) {
+      if (!b && !_firstFrame && mounted && _player.state.duration > Duration.zero) {
+        setState(() => _firstFrame = true);
+      }
       if (!_startedPlaying) return;
       if (b) {
         _bufferingSince = DateTime.now();
@@ -213,7 +221,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }));
     _subscriptions.add(_player.stream.position.listen(_onPosition));
-    await _player.open(widget.url, widget.stream.headers);
+    await _player.open(widget.url, widget.stream.headers, start: _resumeAt);
     _watchStart();
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     _show(_Zone.bar);
@@ -434,6 +442,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _loadSubtitles() async {
+    if (widget.videoId == 'test') return;
     final filename = widget.stream.title.split('\n').first.trim();
     final results = await Future.wait([
       Subtitles.find(widget.type, widget.videoId),
@@ -580,50 +589,34 @@ class _PlayerPageState extends State<PlayerPage> {
       pageBuilder: (ctx, _, __) => Align(
         alignment: Alignment.centerRight,
         child: Container(
-          width: math.min(480, MediaQuery.of(ctx).size.width * 0.9),
+          width: math.min(400, MediaQuery.of(ctx).size.width * 0.86),
           height: double.infinity,
-          margin: const EdgeInsets.all(18),
-          padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
-          decoration: BoxDecoration(
-            color: const Color(0xF0101826),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: Colors.white12),
-          ),
+          padding: EdgeInsets.fromLTRB(
+              20,
+              30 + MediaQuery.viewPaddingOf(ctx).top,
+              20 + MediaQuery.viewPaddingOf(ctx).right,
+              20 + MediaQuery.viewPaddingOf(ctx).bottom),
+          color: const Color(0xF20C0E13),
           child: Material(
             type: MaterialType.transparency,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 14),
               Expanded(
-                child: ListView.separated(
+                child: ListView.builder(
                   itemCount: items.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => TvFocusable(
-                    autofocus: i == 0,
-                    focusScale: 1.03,
-                    radius: const BorderRadius.all(Radius.circular(16)),
-                    onTap: () => Navigator.pop(ctx, i),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      color: Colors.white.withValues(alpha: 0.06),
-                      child: Row(children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: kAccent.withValues(alpha: 0.18),
-                          ),
-                          child: Icon(items[i].$1, color: kAccent, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(items[i].$2,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                        ),
-                      ]),
+                  itemBuilder: (_, i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: TvFocusable(
+                      autofocus: i == 0,
+                      focusScale: 1,
+                      ring: false,
+                      radius: const BorderRadius.all(Radius.circular(10)),
+                      onTap: () => Navigator.pop(ctx, i),
+                      child: _SheetRow(items[i].$1, items[i].$2),
                     ),
                   ),
                 ),
@@ -664,6 +657,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   // Netflix-style: get the next episode ready near the end, then count down.
   void _onPosition(Duration pos) {
+    if (!_firstFrame && mounted && pos > _resumeAt + const Duration(milliseconds: 600)) {
+      setState(() => _firstFrame = true);
+    }
     if (_next == null || _goingNext || !mounted) return;
     final dur = _player.state.duration;
     if (dur < const Duration(minutes: 5)) return;
@@ -682,6 +678,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _save() async {
+    if (widget.videoId == 'test') return; // the settings test clip
     final pos = _player.state.position;
     final dur = _player.state.duration;
     if (dur <= Duration.zero || pos <= Duration.zero) return;
@@ -744,15 +741,16 @@ class _PlayerPageState extends State<PlayerPage> {
       widget.meta.genres.any((g) => g == 'Animation' || g == 'Anime');
 
   List<_Btn> get _buttons => [
-        _Btn('rew', Icons.replay_10, 'رجوع', () => _seekBy(-10)),
-        _Btn('play', _player.state.playing ? Icons.pause : Icons.play_arrow,
-            _player.state.playing ? 'إيقاف' : 'تشغيل', _player.playOrPause),
-        _Btn('fwd', Icons.forward_10, 'تقديم', () => _seekBy(10)),
-        _Btn('sub', Icons.closed_caption, 'الترجمة: $_subLabel', _pickSubtitle),
-        _Btn('aud', Icons.record_voice_over, 'الصوت: $_audioLabel', _pickAudio),
-        _Btn('avsync', Icons.av_timer_rounded, 'مزامنة الصوت', _pickAudioDelay),
-        if (_skipAvailable) _Btn('skip', Icons.fast_forward, 'تخطي المقدمة', _skipIntro),
-        if (_next != null) _Btn('next', Icons.skip_next, 'الحلقة التالية', _playNext),
+        _Btn('rew', Icons.replay_10_rounded, 'رجوع 10 ثوانٍ', () => _seekBy(-10)),
+        _Btn('play', _player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            _player.state.playing ? 'إيقاف مؤقت' : 'تشغيل', _player.playOrPause),
+        _Btn('fwd', Icons.forward_10_rounded, 'تقديم 10 ثوانٍ', () => _seekBy(10)),
+        _Btn('sub', Icons.subtitles_rounded, 'الترجمة: $_subLabel', _pickSubtitle),
+        _Btn('aud', Icons.graphic_eq_rounded, 'الصوت: $_audioLabel', _pickAudio),
+        // ExoPlayer keeps sound and picture together by itself.
+        if (_player.name == 'mpv') _Btn('avsync', Icons.tune_rounded, 'مزامنة الصوت', _pickAudioDelay),
+        if (_skipAvailable) _Btn('skip', Icons.fast_forward_rounded, 'تخطي المقدمة', _skipIntro),
+        if (_next != null) _Btn('next', Icons.skip_next_rounded, 'الحلقة التالية', _playNext),
       ];
 
   void _seekBy(int seconds) {
@@ -796,6 +794,9 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _loadThumb(Duration t) async {
+    // Decoding 4K in software for a tiny picture is too heavy for TV boxes:
+    // those show the time only.
+    if (Platform.isAndroid && widget.stream.rank >= 4) return;
     try {
       if (_preview == null) {
         final p = Player();
@@ -987,11 +988,12 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     _startTimer?.cancel();
+    _flashTimer?.cancel();
     _player.dispose();
     _preview?.dispose();
     _focus.dispose();
     TvPointer.instance.resume();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setEnabledSystemUIMode(Platform.isAndroid ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -1008,9 +1010,28 @@ class _PlayerPageState extends State<PlayerPage> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _show(_zone == _Zone.hidden ? _Zone.bar : _Zone.hidden),
+          onDoubleTapDown: (d) => _tapX = d.localPosition.dx,
+          // Phone: double-tap a side to jump 10 seconds, the middle to pause.
           onDoubleTap: () {
-            _player.playOrPause();
-            _show(_Zone.bar);
+            final w = context.size?.width ?? 0;
+            final side = !_touch || w <= 0
+                ? 0
+                : _tapX < w * 0.36
+                    ? -1
+                    : _tapX > w * 0.64
+                        ? 1
+                        : 0;
+            if (side == 0) {
+              _player.playOrPause();
+              _show(_Zone.bar);
+              return;
+            }
+            _seekBy(10 * side);
+            setState(() => _flash = side);
+            _flashTimer?.cancel();
+            _flashTimer = Timer(const Duration(milliseconds: 450), () {
+              if (mounted) setState(() => _flash = null);
+            });
           },
           child: Stack(
             fit: StackFit.expand,
@@ -1029,14 +1050,37 @@ class _PlayerPageState extends State<PlayerPage> {
                           Shadow(color: Colors.black, offset: Offset(1.5, 1.5), blurRadius: 2),
                         ],
                 ),
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 48),
+                // Lift the words clear of the controls while they show.
+                padding: EdgeInsets.fromLTRB(24, 0, 24, _zone == _Zone.hidden ? 48 : (_touch ? 100 : 132)),
+              ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: _firstFrame
+                    ? const SizedBox.shrink(key: ValueKey('video'))
+                    : PlaySplash(key: const ValueKey('art'), meta: widget.meta, label: widget.episodeLabel),
               ),
               StreamBuilder<bool>(
                 stream: _player.stream.buffering,
-                builder: (_, s) => (s.data ?? true)
-                    ? const Center(child: CircularProgressIndicator(color: kAccent))
+                builder: (_, s) => _firstFrame && (s.data ?? true)
+                    ? const Center(
+                        child: SizedBox(
+                          width: 46,
+                          height: 46,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+                        ),
+                      )
                     : const SizedBox.shrink(),
               ),
+              if (_flash != null)
+                Align(
+                  alignment: _flash! < 0 ? const Alignment(-0.7, 0) : const Alignment(0.7, 0),
+                  child: IgnorePointer(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(_flash! < 0 ? Icons.replay_10_rounded : Icons.forward_10_rounded,
+                          size: 44, color: Colors.white, shadows: _shadow),
+                    ]),
+                  ),
+                ),
               if (_aniSkip.isNotEmpty && _zone == _Zone.hidden)
                 Positioned(
                   left: 40 + MediaQuery.viewPaddingOf(context).left,
@@ -1049,14 +1093,14 @@ class _PlayerPageState extends State<PlayerPage> {
                       return GestureDetector(
                         onTap: ed ? _playNext : _skipIntro,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(30),
+                            color: Colors.white.withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Text(ed ? '↑  الحلقة التالية' : '↑  تخطي المقدمة',
+                          child: Text(ed ? 'الحلقة التالية' : 'تخطي المقدمة',
                               style: const TextStyle(
-                                  color: Colors.black, fontWeight: FontWeight.w800, fontSize: 16)),
+                                  color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14.5)),
                         ),
                       );
                     },
@@ -1065,7 +1109,7 @@ class _PlayerPageState extends State<PlayerPage> {
               if (_countdown != null && _next != null)
                 Positioned(
                   left: 40 + MediaQuery.viewPaddingOf(context).left,
-                  bottom: (_zone == _Zone.hidden ? 60 : 190) + MediaQuery.viewPaddingOf(context).bottom,
+                  bottom: (_zone == _Zone.hidden ? 60 : 136) + MediaQuery.viewPaddingOf(context).bottom,
                   child: _NextCard(
                     seconds: _countdown!,
                     label: Playback.label(_next) ?? '',
@@ -1102,59 +1146,124 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  // ---------- controls: compact, no boxes or outlines ----------
+
+  bool get _touch => Platform.isIOS;
+
+  static const _shadow = [Shadow(color: Color(0x99000000), blurRadius: 8)];
+
   Widget _overlay() {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.black54, Colors.transparent, Colors.transparent, Colors.black87],
-          stops: [0, 0.22, 0.55, 1],
-        ),
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(36, 20, 36, 26),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Directionality(
-                textDirection: TextDirection.rtl,
-                child: Row(children: [
-                  if (Platform.isIOS) ...[
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).maybePop(),
-                      child: const BackArrowBody(),
-                    ),
-                    const SizedBox(width: 14),
-                  ],
-                  Expanded(
-                    child: Text(
-                      widget.episodeLabel == null
-                          ? widget.meta.name
-                          : '${widget.meta.name} · ${widget.episodeLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ]),
-              ),
-              const Spacer(),
-              StreamBuilder<Duration>(
-                stream: _player.stream.position,
-                builder: (_, __) => _bar(),
-              ),
-              const SizedBox(height: 14),
-              StreamBuilder<bool>(
-                stream: _player.stream.playing,
-                builder: (_, __) => _buttonsRow(),
-              ),
-            ],
+    final pad =
+        _touch ? const EdgeInsets.fromLTRB(18, 10, 18, 6) : const EdgeInsets.fromLTRB(56, 34, 56, 30);
+    return Stack(fit: StackFit.expand, children: [
+      const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xB3000000), Color(0x00000000), Color(0x00000000), Color(0xD9000000)],
+              stops: [0, 0.22, 0.6, 1],
+            ),
           ),
         ),
       ),
-    );
+      SafeArea(
+        child: Padding(
+          padding: pad,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _topRow(),
+            Expanded(
+              child: _touch
+                  ? StreamBuilder<bool>(
+                      stream: _player.stream.playing,
+                      builder: (_, __) => Center(child: _centerCluster()),
+                    )
+                  : const SizedBox(),
+            ),
+            StreamBuilder<Duration>(stream: _player.stream.position, builder: (_, __) => _bar()),
+            SizedBox(height: _touch ? 2 : 10),
+            StreamBuilder<bool>(
+              stream: _player.stream.playing,
+              builder: (_, __) => _touch ? _touchRow() : _buttonsRow(),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _plainIcon(IconData icon, double size, VoidCallback onTap) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, size: size, color: Colors.white, shadows: _shadow),
+        ),
+      );
+
+  Widget _topRow() => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_touch) ...[
+            _plainIcon(Icons.arrow_forward_ios_rounded, 20, () => Navigator.of(context).maybePop()),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(top: _touch ? 6 : 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DirText(widget.meta.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: _touch ? 16 : 20, fontWeight: FontWeight.w700, shadows: _shadow)),
+                  if (widget.episodeLabel != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: DirText(widget.episodeLabel!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: _touch ? 12.5 : 14.5, color: Colors.white70, shadows: _shadow)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  // Phone: the three main actions sit in the middle of the picture.
+  Widget _centerCluster() {
+    void tap(VoidCallback f) {
+      f();
+      _show(_Zone.bar);
+    }
+
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      _plainIcon(Icons.replay_10_rounded, 38, () => tap(() => _seekBy(-10))),
+      const SizedBox(width: 52),
+      _plainIcon(_player.state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, 62,
+          () => tap(_player.playOrPause)),
+      const SizedBox(width: 52),
+      _plainIcon(Icons.forward_10_rounded, 38, () => tap(() => _seekBy(10))),
+    ]);
+  }
+
+  // Finger on the bar: follow it, show the time (and picture), jump on release.
+  void _dragTo(double dx, double width) {
+    final d = _player.state.duration;
+    if (d <= Duration.zero || width <= 0) return;
+    final t = Duration(milliseconds: (d.inMilliseconds * (dx / width).clamp(0.0, 1.0)).round());
+    setState(() => _scrubTarget = t);
+    _hideTimer?.cancel();
+    _commitTimer?.cancel();
+    _previewTimer?.cancel();
+    _previewTimer = Timer(const Duration(milliseconds: 250), () => _loadThumb(t));
   }
 
   Widget _bar() {
@@ -1163,121 +1272,230 @@ class _PlayerPageState extends State<PlayerPage> {
     final buffered = _player.state.buffer;
     double frac(Duration x) =>
         dur.inMilliseconds <= 0 ? 0 : (x.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0);
-    final active = _zone == _Zone.bar;
+    final scrubbing = _scrubTarget != null;
+    final active = _zone == _Zone.bar || scrubbing;
+    final h = active ? 5.0 : 3.0;
+    final knob = scrubbing ? 16.0 : (active ? 12.0 : 0.0);
+    final timeW = _touch ? 50.0 : 64.0;
+    final timeStyle = TextStyle(
+      fontSize: _touch ? 12 : 14,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      shadows: _shadow,
+    );
+    final left = dur - pos < Duration.zero ? Duration.zero : dur - pos;
+    final bw = _thumb == null ? 70.0 : 176.0;
 
     return LayoutBuilder(builder: (context, c) {
-      final w = c.maxWidth;
+      final w = math.max(1.0, c.maxWidth - (timeW + 10) * 2);
       final x = frac(pos) * w;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (_scrubTarget != null)
-          SizedBox(
-            height: 150,
-            child: Stack(children: [
-              Positioned(
-                left: (x - 120).clamp(0.0, (w - 240).clamp(0.0, double.infinity)),
-                bottom: 0,
-                child: Container(
-                  width: 240,
-                  decoration: BoxDecoration(
-                    color: Colors.black,
-                    border: Border.all(color: kAccent, width: 2),
-                    borderRadius: BorderRadius.circular(8),
+      Widget seg(double f, Color col) => FractionallySizedBox(
+            widthFactor: f,
+            child: Container(
+              height: h,
+              decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(h)),
+            ),
+          );
+      final track = SizedBox(
+        height: _touch ? 30 : 18,
+        child: Stack(alignment: Alignment.centerLeft, clipBehavior: Clip.none, children: [
+          seg(1, Colors.white24),
+          seg(frac(buffered), Colors.white38),
+          seg(frac(pos), kAccent),
+          if (knob > 0)
+            Positioned(
+              left: (x - knob / 2).clamp(0.0, math.max(0.0, w - knob)),
+              child: Container(
+                width: knob,
+                height: knob,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+                ),
+              ),
+            ),
+        ]),
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (scrubbing)
+            Padding(
+              padding: EdgeInsets.only(left: timeW + 10, right: timeW + 10, bottom: 6),
+              child: SizedBox(
+                height: _thumb == null ? 26 : 132,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned(
+                    left: (x - bw / 2).clamp(0.0, math.max(0.0, w - bw)),
+                    bottom: 0,
+                    width: bw,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      if (_thumb != null)
+                        Container(
+                          width: 176,
+                          height: 99,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 12)],
+                          ),
+                          child: Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true),
+                        ),
+                      if (_thumb != null) const SizedBox(height: 6),
+                      Text(_fmt(pos),
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700, shadows: _shadow)),
+                    ]),
                   ),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: _thumb == null
-                          ? const Center(child: Icon(Icons.image, color: Colors.white24))
-                          : Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Text(_fmt(pos),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                ]),
+              ),
+            ),
+          Row(children: [
+            SizedBox(width: timeW, child: Text(_fmt(pos), style: timeStyle)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (d) => _dragTo(d.localPosition.dx, w),
+                onHorizontalDragUpdate: (d) => _dragTo(d.localPosition.dx, w),
+                onHorizontalDragEnd: (_) => _commitScrub(),
+                onTapUp: (d) {
+                  _dragTo(d.localPosition.dx, w);
+                  _commitScrub();
+                },
+                child: track,
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: timeW,
+              child: Text('-${_fmt(left)}', textAlign: TextAlign.right, style: timeStyle),
+            ),
+          ]),
+        ],
+      );
+    });
+  }
+
+  // TV: one row of small icons. The focused one turns white and its name
+  // shows in the middle; nothing else is drawn.
+  Widget _buttonsRow() {
+    final btns = _buttons;
+    final focusIdx = _btnIndex.clamp(0, btns.length - 1);
+    final inZone = _zone == _Zone.buttons;
+    Widget b(int i) {
+      final on = inZone && i == focusIdx;
+      return GestureDetector(
+        onTap: () {
+          setState(() => _btnIndex = i);
+          btns[i].onTap();
+          _show(_Zone.buttons);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 110),
+          width: 42,
+          height: 42,
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: on ? Colors.white : Colors.transparent,
+          ),
+          child: Icon(btns[i].icon,
+              size: btns[i].id == 'play' ? 30 : 24,
+              color: on ? Colors.black : Colors.white,
+              shadows: on ? null : _shadow),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 42,
+      child: Row(children: [
+        for (var i = 0; i < 3 && i < btns.length; i++) b(i),
+        Expanded(
+          child: Center(
+            child: AnimatedOpacity(
+              opacity: inZone ? 1 : 0,
+              duration: const Duration(milliseconds: 120),
+              child: Text(btns[focusIdx].label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, shadows: _shadow)),
+            ),
+          ),
+        ),
+        for (var i = 3; i < btns.length; i++) b(i),
+      ]),
+    );
+  }
+
+  // Phone: the secondary actions as small icon + word, no boxes.
+  Widget _touchRow() {
+    final extra = _buttons.where((b) => !const {'rew', 'play', 'fwd'}.contains(b.id)).toList();
+    return SizedBox(
+      height: 40,
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          for (final b in extra)
+            Flexible(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  b.onTap();
+                  _show(_Zone.bar);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(b.icon, size: 19, color: Colors.white, shadows: _shadow),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(b.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600, shadows: _shadow)),
                     ),
                   ]),
                 ),
               ),
-            ]),
-          ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 18,
-          child: Stack(alignment: Alignment.centerLeft, children: [
-            Container(height: active ? 8 : 5, color: Colors.white24),
-            FractionallySizedBox(
-              widthFactor: frac(buffered),
-              child: Container(height: active ? 8 : 5, color: Colors.white38),
             ),
-            FractionallySizedBox(
-              widthFactor: frac(pos),
-              child: Container(height: active ? 8 : 5, color: kAccent),
-            ),
-            Positioned(
-              left: (x - 9).clamp(0.0, w - 18),
-              child: Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: active ? kAccent : Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: active ? 3 : 0),
-                ),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 6),
-        Row(children: [
-          Text(_fmt(pos)),
-          const Spacer(),
-          Text('-${_fmt(dur - pos < Duration.zero ? Duration.zero : dur - pos)}'),
         ]),
-      ]);
-    });
-  }
-
-  Widget _buttonsRow() {
-    final btns = _buttons;
-    final focusIdx = _btnIndex.clamp(0, btns.length - 1);
-    return Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
-      for (var i = 0; i < btns.length; i++)
-        GestureDetector(
-          onTap: () {
-            setState(() => _btnIndex = i);
-            btns[i].onTap();
-            _show(_Zone.buttons);
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: _zone == _Zone.buttons && i == focusIdx ? kAccent : Colors.white12,
-              borderRadius: BorderRadius.circular(30),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(btns[i].icon,
-                  color: _zone == _Zone.buttons && i == focusIdx ? Colors.black : Colors.white),
-              const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 220),
-                child: Text(
-                  btns[i].label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _zone == _Zone.buttons && i == focusIdx ? Colors.black : Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        ),
-    ]);
+      ),
+    );
   }
 }
 
+/// One line in the player's side list (subtitles, audio…).
+class _SheetRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _SheetRow(this.icon, this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    final on = FocusedScope.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      color: on ? Colors.white : Colors.transparent,
+      child: Row(children: [
+        Icon(icon, size: 20, color: on ? Colors.black : Colors.white70),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w600, color: on ? Colors.black : Colors.white)),
+        ),
+      ]),
+    );
+  }
+}
 
 class _NextCard extends StatelessWidget {
   final int seconds;
@@ -1290,43 +1508,38 @@ class _NextCard extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
         onTap: onPlay,
         child: Container(
-          width: 420,
-          padding: const EdgeInsets.all(14),
+          width: 380,
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xEE0D1422),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white12),
+            color: const Color(0xE612141A),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Row(children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(width: 150, height: 84, child: NetImage(image, cacheWidth: 300)),
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(width: 132, height: 74, child: NetImage(image, cacheWidth: 300)),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('الحلقة التالية خلال $seconds ث',
-                    style: const TextStyle(color: kAccent, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
+                Text('الحلقة التالية خلال $seconds',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 3),
                 Text(label,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                const Text('OK: شغّلها الحين · رجوع: إلغاء',
-                    style: TextStyle(color: Colors.white54, fontSize: 12)),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
               ]),
             ),
             const SizedBox(width: 8),
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: CircularProgressIndicator(
-                value: seconds / 30,
-                strokeWidth: 4,
-                color: kAccent,
-                backgroundColor: Colors.white12,
-              ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.play_arrow_rounded, color: Colors.black, size: 20),
+                SizedBox(width: 4),
+                Text('شغّل', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 13.5)),
+              ]),
             ),
           ]),
         ),
