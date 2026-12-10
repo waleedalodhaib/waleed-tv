@@ -76,7 +76,7 @@ class _PlayerPageState extends State<PlayerPage> {
   final _subscriptions = <StreamSubscription>[];
   Timer? _saveTimer, _hideTimer, _commitTimer, _previewTimer;
 
-  _Zone _zone = _Zone.bar;
+  _Zone _zone = _Zone.hidden; // the picture starts clean; any key brings the controls
   int _btnIndex = 1;
   int _repeat = 0;
   Duration? _scrubTarget;
@@ -126,6 +126,11 @@ class _PlayerPageState extends State<PlayerPage> {
     Screensaver.hold();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     TvPointer.instance.suspend();
+    // Phone: the player is always wide, like every video app.
+    if (Platform.isIOS) {
+      SystemChrome.setPreferredOrientations(
+          const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    }
     _start();
   }
 
@@ -224,7 +229,6 @@ class _PlayerPageState extends State<PlayerPage> {
     await _player.open(widget.url, widget.stream.headers, start: _resumeAt);
     _watchStart();
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _save());
-    _show(_Zone.bar);
     _loadSubtitles();
   }
 
@@ -993,6 +997,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _preview?.dispose();
     _focus.dispose();
     TvPointer.instance.resume();
+    if (Platform.isIOS) SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     SystemChrome.setEnabledSystemUIMode(Platform.isAndroid ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
     super.dispose();
   }

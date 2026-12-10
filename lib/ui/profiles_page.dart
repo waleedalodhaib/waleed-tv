@@ -58,7 +58,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
       body: AmbientBackground(
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('مين يشاهد؟', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900)),
+            const Text('مين يشاهد؟', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             const Text('امسك زر الوسط على أي ملف لتعديله',
                 style: TextStyle(color: Colors.white54)),
@@ -113,8 +113,8 @@ class _Avatar extends StatelessWidget {
           onTap: onTap,
           onLongPress: onLongPress,
           child: Container(
-            width: 140,
-            height: 140,
+            width: 116,
+            height: 116,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -124,9 +124,9 @@ class _Avatar extends StatelessWidget {
             ),
             alignment: Alignment.center,
             child: icon != null
-                ? Icon(icon, size: 60, color: Colors.white)
+                ? Icon(icon, size: 46, color: Colors.white)
                 : Text(label.characters.first,
-                    style: const TextStyle(fontSize: 60, fontWeight: FontWeight.w900, color: Colors.white)),
+                    style: const TextStyle(fontSize: 46, fontWeight: FontWeight.w800, color: Colors.white)),
           ),
         ),
         const SizedBox(height: 12),
@@ -135,7 +135,7 @@ class _Avatar extends StatelessWidget {
             const Icon(Icons.child_care_rounded, size: 18, color: kAccent),
             const SizedBox(width: 4),
           ],
-          Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ]),
       ]);
 }

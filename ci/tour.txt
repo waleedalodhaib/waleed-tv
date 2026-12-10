@@ -1,78 +1,47 @@
 s home
-k DPAD_DOWN 2
-w 3
-s home_row
-k DPAD_CENTER
-w 9
-s details
-k DPAD_DOWN 3
-w 2
-s details_episodes
-k BACK
-w 3
-k DPAD_UP 5
-w 1
 k DPAD_RIGHT 2
 w 2
-s rail
-k DPAD_DOWN 16
+k DPAD_UP 2
+w 1
 k DPAD_CENTER
-w 6
-s settings
-k DPAD_DOWN 2
-w 2
-s settings_playback
-k DPAD_LEFT
-w 1
-s settings_playback_in
-k DPAD_CENTER
-w 2
-s player_loading
-w 14
-s player_playing
-k DPAD_DOWN
-w 1
-s player_controls
-k DPAD_RIGHT 2
-w 1
-s player_button_focus
-k DPAD_CENTER
-w 2
-s player_list
-k BACK
-w 1
-k DPAD_UP
-k DPAD_RIGHT 4
-s player_scrub
 w 4
-s player_after_scrub
-k BACK
-w 1
-k BACK
-w 2
+s profiles
 k BACK
 w 3
-k DPAD_UP 6
 k DPAD_RIGHT 2
 w 2
-k DPAD_UP 3
-w 1
-s rail_top
-k DPAD_DOWN
+k DPAD_UP
 k DPAD_CENTER
 w 5
 s search
-k BACK
+t batman
+w 6
+s search_typed
+k DPAD_RIGHT 4
 w 2
-k DPAD_RIGHT 3
-w 1
 k DPAD_DOWN 9
 k DPAD_CENTER
 w 6
-s rail_item10
-k DPAD_RIGHT 3
+s categories
+k DPAD_DOWN
+w 2
+s categories_down
+k DPAD_RIGHT 5
+w 2
+k DPAD_UP 5
 w 1
-k DPAD_DOWN 8
+s rail_again
+k DPAD_DOWN 2
 k DPAD_CENTER
 w 6
-s rail_item9
+s movies
+k DPAD_DOWN
+w 2
+k DPAD_CENTER
+w 8
+s movie_details
+k DPAD_CENTER
+w 2
+s play_pressed
+w 12
+s play_result

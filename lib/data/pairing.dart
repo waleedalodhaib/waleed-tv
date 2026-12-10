@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/widgets.dart';
 
@@ -16,6 +17,8 @@ class Pairing {
   static final Pairing instance = Pairing._();
 
   static const _port = 47611;
+  // So a device with two network links never mistakes itself for another one.
+  final String _me = '${DateTime.now().microsecondsSinceEpoch}${Random().nextInt(1 << 30)}';
   HttpServer? _server;
   bool _scanning = false;
   DateTime _lastScan = DateTime.fromMillisecondsSinceEpoch(0);
@@ -59,10 +62,11 @@ class Pairing {
           final mine = await SyncService.instance.code();
           final wasPaired = await SyncService.instance.paired();
           req.response.headers.contentType = ContentType.json;
-          req.response.write(jsonEncode({'app': 'waleedtv', 'code': mine, 'paired': wasPaired}));
+          req.response.write(jsonEncode({'app': 'waleedtv', 'id': _me, 'code': mine, 'paired': wasPaired}));
           await req.response.close();
           final theirs = req.uri.queryParameters['code'];
           final theirPaired = req.uri.queryParameters['paired'] == '1';
+          if (req.uri.queryParameters['id'] == _me) return;
           if (theirs != null && mine != null) await _agree(mine, wasPaired, theirs, theirPaired);
         } catch (_) {}
       });
@@ -137,10 +141,10 @@ class Pairing {
           await Future.wait(ips.skip(i).take(64).map((ip) async {
             try {
               final req = await client
-                  .getUrl(Uri.parse('http://$ip:$_port/wtv?code=$mine&paired=${paired ? 1 : 0}'));
+                  .getUrl(Uri.parse('http://$ip:$_port/wtv?id=$_me&code=$mine&paired=${paired ? 1 : 0}'));
               final res = await req.close().timeout(const Duration(seconds: 3));
               final j = jsonDecode(await utf8.decoder.bind(res).join());
-              if (j is Map && j['app'] == 'waleedtv' && j['code'] is String && mine != null) {
+              if (j is Map && j['app'] == 'waleedtv' && j['id'] != _me && j['code'] is String && mine != null) {
                 found = true;
                 await _agree(mine, paired, j['code'] as String, j['paired'] == true);
               }
