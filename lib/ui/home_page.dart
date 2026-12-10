@@ -516,14 +516,12 @@ class _HeroState extends State<_Hero> {
                 TvFocusable(
                   focusNode: _navNode,
                   onKey: _navKey,
+                  scrollTop: true,
+                  ring: false,
                   radius: const BorderRadius.all(Radius.circular(30)),
                   focusScale: 1.1,
                   onTap: () => showSideMenu(context),
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    padding: const EdgeInsets.all(8),
-                    child: const Icon(Icons.menu_rounded, size: 22),
-                  ),
+                  child: const _MenuDot(),
                 ),
                 const Spacer(),
                 // The name sits in the far corner, clear of the title art.
@@ -583,6 +581,7 @@ class _HeroState extends State<_Hero> {
                   const SizedBox(height: 20),
                   Wrap(spacing: 14, runSpacing: 12, children: [
                     PillButton(
+                      scrollTop: true,
                       autofocus: widget.autofocus,
                       focusNode: _playNode,
                       onKey: _heroKey,
@@ -594,12 +593,14 @@ class _HeroState extends State<_Hero> {
                           : widget.onDetails(m),
                     ),
                     PillButton(
+                      scrollTop: true,
                       onKey: _heroKey,
                       icon: Icons.info_outline,
                       label: 'التفاصيل',
                       onTap: () => widget.onDetails(m),
                     ),
                     PillButton(
+                      scrollTop: true,
                       onKey: _heroKey,
                       icon: Icons.movie_outlined,
                       label: 'الإعلان',
@@ -772,4 +773,19 @@ class _SmartRowsState extends State<_SmartRows> {
           ]);
         },
       );
+}
+
+
+/// The ☰ corner button: dark glass, turns white when focused.
+class _MenuDot extends StatelessWidget {
+  const _MenuDot();
+  @override
+  Widget build(BuildContext context) {
+    final on = FocusedScope.of(context);
+    return Container(
+      color: on ? Colors.white : Colors.black.withValues(alpha: 0.35),
+      padding: const EdgeInsets.all(8),
+      child: Icon(Icons.menu_rounded, size: 22, color: on ? Colors.black : Colors.white),
+    );
+  }
 }

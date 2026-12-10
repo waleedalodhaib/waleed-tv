@@ -164,8 +164,9 @@ class _RailState extends State<_Rail> {
                   gradient: LinearGradient(
                     begin: Alignment.centerRight,
                     end: Alignment.centerLeft,
-                    colors: [Color(0xF5000000), Color(0xCC000000), Color(0x00000000)],
-                    stops: [0, 0.35, 0.75],
+                    // Solid behind the list so nothing shows through the words.
+                    colors: [Color(0xFA05070B), Color(0xF205070B), Color(0x9905070B), Color(0x4D05070B)],
+                    stops: [0, 0.3, 0.6, 1],
                   ),
                 ),
               ),

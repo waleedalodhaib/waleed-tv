@@ -115,6 +115,10 @@ class TvFocusable extends StatefulWidget {
   /// (see [FocusedScope]) and pass false.
   final bool ring;
 
+  /// For buttons in a page's header: focusing one brings the page back to
+  /// its top (so the header is whole) instead of centring the button.
+  final bool scrollTop;
+
   const TvFocusable({
     super.key,
     required this.child,
@@ -127,6 +131,7 @@ class TvFocusable extends StatefulWidget {
     this.focusNode,
     this.onKey,
     this.ring = true,
+    this.scrollTop = false,
   });
 
   @override
@@ -243,9 +248,14 @@ class _TvFocusableState extends State<TvFocusable> {
               onFocusChange: (f) {
                 setState(() => _focused = f);
                 widget.onFocus?.call(f);
-                if (f) {
+                if (f && widget.scrollTop) {
+                  final pos = Scrollable.maybeOf(context)?.position;
+                  if (pos != null && pos.pixels > 0) {
+                    pos.animateTo(0, duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
+                  }
+                } else if (f) {
                   Scrollable.ensureVisible(context,
-                      alignment: 0.5, duration: const Duration(milliseconds: 150));
+                      alignment: 0.5, duration: const Duration(milliseconds: 180), curve: Curves.easeOut);
                 }
               },
               child: ClipRRect(
@@ -635,10 +645,12 @@ class PillButton extends StatelessWidget {
   final bool autofocus;
   final FocusNode? focusNode;
   final KeyEventResult Function(KeyEvent e)? onKey;
+  final bool scrollTop;
   const PillButton({
     super.key,
     this.focusNode,
     this.onKey,
+    this.scrollTop = false,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -654,6 +666,7 @@ class PillButton extends StatelessWidget {
         radius: const BorderRadius.all(Radius.circular(10)),
         focusScale: 1.04,
         ring: false,
+        scrollTop: scrollTop,
         onTap: onTap,
         child: GlassButtonBody(icon: icon, label: label, primary: primary),
       );

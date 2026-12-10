@@ -15,7 +15,7 @@ w 1
 k DPAD_RIGHT 2
 w 2
 s rail
-k DPAD_DOWN 8
+k DPAD_DOWN 16
 k DPAD_CENTER
 w 6
 s settings
@@ -46,3 +46,33 @@ k DPAD_RIGHT 4
 s player_scrub
 w 4
 s player_after_scrub
+k BACK
+w 1
+k BACK
+w 2
+k BACK
+w 3
+k DPAD_UP 6
+k DPAD_RIGHT 2
+w 2
+k DPAD_UP 3
+w 1
+s rail_top
+k DPAD_DOWN
+k DPAD_CENTER
+w 5
+s search
+k BACK
+w 2
+k DPAD_RIGHT 3
+w 1
+k DPAD_DOWN 9
+k DPAD_CENTER
+w 6
+s rail_item10
+k DPAD_RIGHT 3
+w 1
+k DPAD_DOWN 8
+k DPAD_CENTER
+w 6
+s rail_item9

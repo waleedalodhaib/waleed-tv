@@ -443,6 +443,7 @@ class _Button extends StatelessWidget {
         radius: const BorderRadius.all(Radius.circular(10)),
         focusScale: 1.04,
         ring: false,
+        scrollTop: true,
         onTap: onTap,
         // The main action (play) is soft white, the rest light glass.
         child: GlassButtonBody(icon: icon, label: label, primary: autofocus),
