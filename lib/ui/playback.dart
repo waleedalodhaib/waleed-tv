@@ -174,9 +174,45 @@ class Playback {
       return;
     }
 
-    // The player's loading screen opens the instant you press, with the
-    // title's art, and playback takes over from it without a jump.
-    final future = _prepareFull(videoId);
+    _playVia(nav, meta, type, videoId, lbl, _prepareFull(videoId),
+        replace: replace,
+        onFail: (n) => n.pushReplacement(MaterialPageRoute(
+              builder: (_) => StreamsPage(meta: meta, type: type, videoId: videoId, episodeLabel: lbl),
+            )));
+  }
+
+  /// Play one link you picked from the list.
+  static void playLink(
+      BuildContext context, MetaItem meta, String type, String videoId, String? lbl, StreamItem s) {
+    final nav = Navigator.of(context, rootNavigator: true);
+    final messenger = ScaffoldMessenger.of(context);
+    Future<(StreamItem, String, List<StreamItem>)?> get() async {
+      try {
+        final u = await s.resolveUrl().timeout(const Duration(seconds: 20));
+        return u == null ? null : (s, u, const <StreamItem>[]);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    _playVia(nav, meta, type, videoId, lbl, get(), onFail: (n) {
+      n.pop();
+      messenger.showSnackBar(const SnackBar(content: Text('ما قدرت أجهّز هذا الرابط، جرّب غيره')));
+    });
+  }
+
+  // The player's loading screen opens the instant you press, with the
+  // title's art, and playback takes over from it without a jump.
+  static void _playVia(
+    NavigatorState nav,
+    MetaItem meta,
+    String type,
+    String videoId,
+    String? lbl,
+    Future<(StreamItem, String, List<StreamItem>)?> future, {
+    required void Function(NavigatorState n) onFail,
+    bool replace = false,
+  }) {
     final loading = PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 160),
       reverseTransitionDuration: const Duration(milliseconds: 120),
@@ -187,9 +223,7 @@ class Playback {
         future: future,
         onDone: (n, r) {
           if (r == null) {
-            n.pushReplacement(MaterialPageRoute(
-              builder: (_) => StreamsPage(meta: meta, type: type, videoId: videoId, episodeLabel: lbl),
-            ));
+            onFail(n);
             return;
           }
           n.pushReplacement(PageRouteBuilder<void>(
