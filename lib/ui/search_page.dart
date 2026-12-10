@@ -17,6 +17,23 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _ctrl = TextEditingController();
   Future<List<MetaItem>>? _results;
+
+  // Before you type: what's popular now, so the page is never empty.
+  late final Future<List<MetaItem>> _popular = () async {
+    try {
+      final cats = await Stremio.instance.homeCatalogs();
+      final lists = await Future.wait(cats.take(2).map((c) => Stremio.instance.catalog(c.$1, c.$2)));
+      final out = <MetaItem>[];
+      for (var i = 0; i < 12; i++) {
+        for (final l in lists) {
+          if (i < l.length) out.add(l[i]);
+        }
+      }
+      return out;
+    } catch (_) {
+      return const <MetaItem>[];
+    }
+  }();
   Timer? _debounce;
 
   void _typing(String _) {
@@ -72,7 +89,10 @@ class _SearchPageState extends State<SearchPage> {
 
   void _run() {
     final q = _ctrl.text.trim();
-    if (q.isEmpty) return;
+    if (q.isEmpty) {
+      if (_results != null) setState(() => _results = null);
+      return;
+    }
     setState(() => _results = Stremio.instance.search(q));
   }
 
@@ -89,7 +109,7 @@ class _SearchPageState extends State<SearchPage> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 18),
             child: Row(children: [
               Expanded(
                 child: TvTextField(
@@ -112,8 +132,7 @@ class _SearchPageState extends State<SearchPage> {
                   height: 52,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: _listening ? Colors.redAccent : Colors.white.withValues(alpha: 0.1),
-                    border: Border.all(color: Colors.white24),
+                    color: _listening ? Colors.redAccent : Colors.white.withValues(alpha: 0.12),
                   ),
                   child: Icon(_listening ? Icons.graphic_eq_rounded : Icons.mic_rounded, size: 26),
                 ),
@@ -121,40 +140,62 @@ class _SearchPageState extends State<SearchPage> {
             ]),
           ),
           Expanded(
-            child: _results == null
-                ? const SizedBox.shrink()
-                : FutureBuilder<List<MetaItem>>(
-                    future: _results,
-                    builder: (context, snap) {
-                      if (snap.connectionState != ConnectionState.done) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      final items = snap.data ?? const [];
-                      if (items.isEmpty) return const Center(child: Text('ما فيه نتائج'));
-                      return GridView.builder(
-                        padding: const EdgeInsets.all(24),
-                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 170,
-                          mainAxisSpacing: 22,
-                          crossAxisSpacing: 18,
-                          childAspectRatio: 0.5,
-                        ),
-                        itemCount: items.length,
-                        itemBuilder: (_, i) {
-                          final m = items[i];
-                          return PosterCard(
-                            id: m.id,
-                            imdbRating: m.imdbRating,
-                            poster: m.poster,
-                            title: m.name,
-                            subtitle: m.releaseInfo,
-                            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) => DetailsPage(type: m.type, id: m.id))),
-                          );
-                        },
-                      );
-                    },
+            child: FutureBuilder<List<MetaItem>>(
+              key: ValueKey(_results == null),
+              future: _results ?? _popular,
+              builder: (context, snap) {
+                final searching = _results != null;
+                if (snap.connectionState != ConnectionState.done) {
+                  return searching
+                      ? const Center(
+                          child: SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)))
+                      : const SizedBox.shrink();
+                }
+                final items = snap.data ?? const [];
+                if (items.isEmpty) {
+                  return searching
+                      ? const Center(child: Text('ما فيه نتائج', style: TextStyle(color: Colors.white60)))
+                      : const SizedBox.shrink();
+                }
+                return CustomScrollView(slivers: [
+                  if (!searching)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+                        child: Text('الأكثر مشاهدة الآن',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 170,
+                        mainAxisSpacing: 22,
+                        crossAxisSpacing: 18,
+                        childAspectRatio: 0.5,
+                      ),
+                      itemCount: items.length,
+                      itemBuilder: (_, i) {
+                        final m = items[i];
+                        return PosterCard(
+                          id: m.id,
+                          imdbRating: m.imdbRating,
+                          poster: m.poster,
+                          title: m.name,
+                          subtitle: m.releaseInfo,
+                          onTap: () => Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => DetailsPage(type: m.type, id: m.id))),
+                        );
+                      },
+                    ),
                   ),
+                ]);
+              },
+            ),
           ),
         ],
       ),
